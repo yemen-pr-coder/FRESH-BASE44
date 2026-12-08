@@ -1,0 +1,85 @@
+import { useMemo, useState } from "react";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { Search, ClipboardList } from "lucide-react";
+import { adminListOrders } from "@/lib/server-fns";
+import { PageHeader, StatusBadge } from "@/components/admin/AdminUi";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { formatSar } from "@/lib/money";
+
+export const Route = createFileRoute("/admin/orders/")({
+  head: () => ({ meta: [{ title: "FRESH — الطلبات" }] }),
+  loader: async () => ({ orders: await adminListOrders() }),
+  component: OrdersScreen,
+});
+
+function OrdersScreen() {
+  const { orders } = Route.useLoaderData();
+  const [q, setQ] = useState("");
+  const [status, setStatus] = useState("all");
+
+  const filtered = useMemo(() => {
+    const t = q.trim();
+    return orders.filter((o) => {
+      if (t && !(o.code || "").includes(t) && !(o.customerName || "").includes(t)) return false;
+      if (status !== "all" && o.status !== status) return false;
+      return true;
+    });
+  }, [orders, q, status]);
+
+  return (
+    <div>
+      <PageHeader title="الطلبات" subtitle={`${orders.length} طلب إجمالاً`} />
+
+      <div className="flex flex-col sm:flex-row gap-2 mb-4">
+        <div className="relative flex-1">
+          <Search className="absolute top-1/2 -translate-y-1/2 start-3 text-muted-foreground" size={16} />
+          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="ابحث برقم الطلب أو اسم العميل..." className="ps-9" />
+        </div>
+        <Select value={status} onValueChange={setStatus}>
+          <SelectTrigger className="sm:w-44"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">كل الحالات</SelectItem>
+            <SelectItem value="placed">تم الطلب</SelectItem>
+            <SelectItem value="confirmed">مؤكد</SelectItem>
+            <SelectItem value="preparing">قيد التجهيز</SelectItem>
+            <SelectItem value="out_for_delivery">خرج للتوصيل</SelectItem>
+            <SelectItem value="delivered">تم التوصيل</SelectItem>
+            <SelectItem value="cancelled">ملغي</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+
+      {filtered.length === 0 ? (
+        <div className="text-center py-16 border border-dashed border-border rounded-2xl">
+          <ClipboardList className="mx-auto text-muted-foreground mb-2" size={32} />
+          <p className="text-sm text-muted-foreground">
+            {orders.length === 0 ? "لا توجد طلبات بعد. ستظهر الطلبات الحقيقية هنا بعد إتمام العملاء للشراء." : "لا توجد طلبات مطابقة."}
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-2">
+          {filtered.map((o) => (
+            <Link
+              key={o.id}
+              to={`/admin/orders/${o.id}`}
+              className="block rounded-2xl border border-border bg-card p-4 hover:bg-muted/50 transition"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-bold">{o.code || o.id}</span>
+                <StatusBadge status={o.status} />
+              </div>
+              <div className="flex items-center justify-between mt-2 text-sm text-muted-foreground">
+                <span>{o.customerName || "عميل"} · {o.items?.length || 0} منتجات</span>
+                <span className="font-bold text-primary text-base">{formatSar(o.totalHalalas)}</span>
+              </div>
+              <p className="text-xs text-muted-foreground mt-1">
+                {o.city || ""} {o.addressLabel ? `· ${o.addressLabel}` : ""}
+              </p>
+            </Link>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

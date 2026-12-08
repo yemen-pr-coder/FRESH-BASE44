@@ -1,0 +1,74 @@
+{
+  "name": "StockMovement",
+  "type": "object",
+  "properties": {
+    "productId": {
+      "type": "string",
+      "description": "References Product.id"
+    },
+    "orderId": {
+      "type": "string",
+      "description": "References Order.id when the movement is order-related"
+    },
+    "type": {
+      "type": "string",
+      "enum": [
+        "order_deduct",
+        "order_restore",
+        "admin_adjust"
+      ],
+      "description": "order_deduct = stock taken for an order; order_restore = stock returned on cancellation; admin_adjust = manual correction"
+    },
+    "quantityChange": {
+      "type": "number",
+      "description": "Signed change applied to stock (negative for deduct, positive for restore)"
+    },
+    "stockBefore": {
+      "type": "number",
+      "description": "Product stock immediately before the change"
+    },
+    "stockAfter": {
+      "type": "number",
+      "description": "Product stock immediately after the change"
+    },
+    "reason": {
+      "type": "string",
+      "description": "Human-readable reason / context"
+    },
+    "actor": {
+      "type": "string",
+      "description": "Who caused the movement: 'system' for automated order flows, or an admin user id"
+    },
+    "idempotencyKey": {
+      "type": "string",
+      "description": "Order idempotency key, used to dedupe movements for the same logical order"
+    }
+  },
+  "required": [
+    "productId",
+    "type",
+    "quantityChange"
+  ],
+  "rls": {
+    "read": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "create": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "update": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "delete": {
+      "user_condition": {
+        "role": "admin"
+      }
+    }
+  }
+}

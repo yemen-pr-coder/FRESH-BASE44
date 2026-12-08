@@ -1,0 +1,435 @@
+/* FRESH design system — single source of truth for tokens.
+ *
+ * Fonts are declared as <link> tags in the document head (see src/routes/__root.jsx)
+ * with preconnect + display=swap, so the font request does not chain behind this
+ * stylesheet. Font families are consumed here through the --font-* tokens.
+ *
+ * Every color is an HSL channel triplet ("162 54% 19%") consumed as
+ * hsl(var(--token)). Never put an RGB tuple in an HSL token.
+ */
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    /* ================= BRAND PALETTE (single source) =================
+       Forest Green  #174C3C → 162 54% 19%
+       Fresh Green   #3D8B63 → 149 39% 39%
+       Soft Sage     #DCE9DF → 134 23% 89%
+       Warm Ivory    #F8F7F1 →  51 33% 96%
+       Pure White    #FFFFFF →   0  0% 100%
+       Charcoal      #202923 → 140 12% 14%
+       ============================================================== */
+
+    /* ---------- Light theme ---------- */
+    --background: 51 33% 96%;
+    --foreground: 140 12% 14%;
+
+    --card: 0 0% 100%;
+    --card-foreground: 140 12% 14%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 140 12% 14%;
+
+    /* Brand surface (storefront header, admin brand block) */
+    --brand: 162 54% 19%;
+    --brand-foreground: 0 0% 100%;
+
+    /* Interaction / emphasis */
+    --primary: 162 54% 19%;
+    --primary-hover: 162 56% 15%;
+    --primary-active: 162 58% 11%;
+    --primary-foreground: 0 0% 100%;
+
+    /* Primary call to action (add to cart, confirm) */
+    --action: 149 39% 33%;
+    --action-hover: 149 41% 27%;
+    --action-active: 149 43% 22%;
+    --action-foreground: 0 0% 100%;
+
+    --secondary: 134 23% 89%;
+    --secondary-foreground: 162 40% 16%;
+
+    --muted: 134 18% 93%;
+    --muted-foreground: 150 8% 38%;
+
+    /* Warm harvest accent — highlights, badges, favourites */
+    --accent: 36 72% 50%;
+    --accent-hover: 36 74% 44%;
+    --accent-foreground: 150 45% 10%;
+
+    /* ---------- State colors (never reuse green for all) ---------- */
+    --success: 149 45% 30%;
+    --success-soft: 149 40% 92%;
+    --success-foreground: 0 0% 100%;
+
+    --warning: 32 78% 44%;
+    --warning-soft: 38 85% 92%;
+    --warning-foreground: 30 45% 12%;
+
+    --info: 205 65% 38%;
+    --info-soft: 205 70% 93%;
+    --info-foreground: 0 0% 100%;
+
+    --destructive: 0 62% 45%;
+    --destructive-soft: 0 70% 95%;
+    --destructive-foreground: 0 0% 100%;
+
+    /* ---------- Data visualization ---------- */
+    --chart-1: 162 54% 25%;
+    --chart-2: 149 39% 39%;
+    --chart-3: 36 72% 50%;
+    --chart-4: 205 65% 45%;
+    --chart-5: 134 23% 58%;
+
+    /* ---------- Borders & focus ---------- */
+    --border: 134 14% 86%;
+    --input: 134 14% 84%;
+    --ring: 149 39% 33%;
+    --focus-ring: 149 39% 33%;
+
+    /* ================= DARK PALETTE (single source) ================= */
+    --d-background: 160 24% 7%;
+    --d-foreground: 60 15% 93%;
+    --d-card: 160 20% 10%;
+    --d-card-foreground: 60 15% 93%;
+    --d-popover: 160 20% 10%;
+    --d-popover-foreground: 60 15% 93%;
+    --d-brand: 162 44% 12%;
+    --d-brand-foreground: 60 20% 95%;
+    --d-primary: 149 45% 52%;
+    --d-primary-hover: 149 45% 58%;
+    --d-primary-active: 149 45% 46%;
+    --d-primary-foreground: 160 30% 8%;
+    --d-action: 149 45% 48%;
+    --d-action-hover: 149 45% 54%;
+    --d-action-active: 149 45% 42%;
+    --d-action-foreground: 160 30% 8%;
+    --d-secondary: 160 16% 16%;
+    --d-secondary-foreground: 60 15% 93%;
+    --d-muted: 160 16% 14%;
+    --d-muted-foreground: 60 8% 66%;
+    --d-accent: 36 70% 55%;
+    --d-accent-hover: 36 72% 60%;
+    --d-accent-foreground: 160 40% 8%;
+    --d-success: 149 45% 55%;
+    --d-success-soft: 149 30% 16%;
+    --d-success-foreground: 160 30% 8%;
+    --d-warning: 36 75% 58%;
+    --d-warning-soft: 36 35% 17%;
+    --d-warning-foreground: 160 30% 8%;
+    --d-info: 205 70% 62%;
+    --d-info-soft: 205 35% 18%;
+    --d-info-foreground: 205 40% 8%;
+    --d-destructive: 0 65% 58%;
+    --d-destructive-soft: 0 30% 18%;
+    --d-destructive-foreground: 0 0% 100%;
+    --d-chart-1: 149 45% 55%;
+    --d-chart-2: 162 40% 45%;
+    --d-chart-3: 36 72% 58%;
+    --d-chart-4: 205 70% 62%;
+    --d-chart-5: 134 30% 68%;
+    --d-border: 160 14% 20%;
+    --d-input: 160 14% 24%;
+    --d-ring: 149 45% 52%;
+    --d-focus-ring: 149 45% 52%;
+
+    /* ================= TYPOGRAPHY =================
+       Latin resolves through Inter first; Arabic glyphs fall through to IBM Plex
+       Sans Arabic, which also covers Arabic-Indic digits and Arabic punctuation. */
+    --font-body: "Inter", "IBM Plex Sans Arabic", ui-sans-serif, system-ui,
+      -apple-system, "Segoe UI", sans-serif;
+    --font-heading: "Inter", "IBM Plex Sans Arabic", ui-sans-serif, system-ui,
+      -apple-system, "Segoe UI", sans-serif;
+    --font-display: "Inter", "IBM Plex Sans Arabic", ui-sans-serif, system-ui,
+      -apple-system, "Segoe UI", sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+    /* ================= RADIUS ================= */
+    --radius: 0.875rem;
+    --radius-sm: calc(var(--radius) - 4px);
+    --radius-md: calc(var(--radius) - 2px);
+    --radius-lg: var(--radius);
+    --radius-xl: calc(var(--radius) + 4px);
+    --radius-2xl: calc(var(--radius) + 10px);
+    --radius-pill: 999px;
+
+    /* ================= SPACING (semantic steps) ================= */
+    --space-gutter: 1rem;
+    --space-section: 1.5rem;
+    --space-page: 1.25rem;
+
+    /* ================= SHADOWS (few, soft, premium) ================= */
+    --shadow-xs: 0 1px 2px 0 hsl(160 30% 10% / 0.04);
+    --shadow-sm: 0 1px 3px 0 hsl(160 30% 10% / 0.06),
+      0 1px 2px -1px hsl(160 30% 10% / 0.04);
+    --shadow-md: 0 4px 12px -2px hsl(160 30% 10% / 0.08);
+    --shadow-lg: 0 12px 32px -8px hsl(160 30% 10% / 0.14);
+    --shadow-focus: 0 0 0 3px hsl(var(--focus-ring) / 0.35);
+
+    /* ================= CONTAINERS ================= */
+    --container-app: 28rem;
+    --container-narrow: 40rem;
+    --container-content: 64rem;
+    --container-wide: 80rem;
+
+    /* ================= Z-INDEX ================= */
+    --z-base: 0;
+    --z-header: 30;
+    --z-nav: 30;
+    --z-drawer: 40;
+    --z-modal: 50;
+    --z-toast: 60;
+
+    /* ================= MOTION ================= */
+    --duration-fast: 120ms;
+    --duration-base: 180ms;
+    --duration-slow: 280ms;
+    --ease-standard: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+    /* Legacy sidebar tokens kept in sync with the palette above. */
+    --sidebar-background: 51 33% 96%;
+    --sidebar-foreground: 140 12% 14%;
+    --sidebar-primary: 162 54% 19%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 134 23% 89%;
+    --sidebar-accent-foreground: 162 40% 16%;
+    --sidebar-border: 134 14% 86%;
+    --sidebar-ring: 149 39% 33%;
+  }
+
+  /* Dark theme. next-themes toggles `.dark` on <html> for both the explicit
+     "dark" mode and "system" when the OS prefers dark. Values live in --d-*,
+     so there is exactly one place that defines each dark color. */
+  .dark {
+    --background: var(--d-background);
+    --foreground: var(--d-foreground);
+    --card: var(--d-card);
+    --card-foreground: var(--d-card-foreground);
+    --popover: var(--d-popover);
+    --popover-foreground: var(--d-popover-foreground);
+    --brand: var(--d-brand);
+    --brand-foreground: var(--d-brand-foreground);
+    --primary: var(--d-primary);
+    --primary-hover: var(--d-primary-hover);
+    --primary-active: var(--d-primary-active);
+    --primary-foreground: var(--d-primary-foreground);
+    --action: var(--d-action);
+    --action-hover: var(--d-action-hover);
+    --action-active: var(--d-action-active);
+    --action-foreground: var(--d-action-foreground);
+    --secondary: var(--d-secondary);
+    --secondary-foreground: var(--d-secondary-foreground);
+    --muted: var(--d-muted);
+    --muted-foreground: var(--d-muted-foreground);
+    --accent: var(--d-accent);
+    --accent-hover: var(--d-accent-hover);
+    --accent-foreground: var(--d-accent-foreground);
+    --success: var(--d-success);
+    --success-soft: var(--d-success-soft);
+    --success-foreground: var(--d-success-foreground);
+    --warning: var(--d-warning);
+    --warning-soft: var(--d-warning-soft);
+    --warning-foreground: var(--d-warning-foreground);
+    --info: var(--d-info);
+    --info-soft: var(--d-info-soft);
+    --info-foreground: var(--d-info-foreground);
+    --destructive: var(--d-destructive);
+    --destructive-soft: var(--d-destructive-soft);
+    --destructive-foreground: var(--d-destructive-foreground);
+    --chart-1: var(--d-chart-1);
+    --chart-2: var(--d-chart-2);
+    --chart-3: var(--d-chart-3);
+    --chart-4: var(--d-chart-4);
+    --chart-5: var(--d-chart-5);
+    --border: var(--d-border);
+    --input: var(--d-input);
+    --ring: var(--d-ring);
+    --focus-ring: var(--d-focus-ring);
+
+    --sidebar-background: var(--d-background);
+    --sidebar-foreground: var(--d-foreground);
+    --sidebar-primary: var(--d-primary);
+    --sidebar-primary-foreground: var(--d-primary-foreground);
+    --sidebar-accent: var(--d-secondary);
+    --sidebar-accent-foreground: var(--d-secondary-foreground);
+    --sidebar-border: var(--d-border);
+    --sidebar-ring: var(--d-ring);
+  }
+
+  /* Pre-hydration / no-JS fallback: honour the OS preference before
+     next-themes has set a class, so there is no light flash. Same --d-* source. */
+  @media (prefers-color-scheme: dark) {
+    :root:not(.light):not(.dark) {
+      --background: var(--d-background);
+      --foreground: var(--d-foreground);
+      --card: var(--d-card);
+      --card-foreground: var(--d-card-foreground);
+      --popover: var(--d-popover);
+      --popover-foreground: var(--d-popover-foreground);
+      --brand: var(--d-brand);
+      --brand-foreground: var(--d-brand-foreground);
+      --primary: var(--d-primary);
+      --primary-hover: var(--d-primary-hover);
+      --primary-active: var(--d-primary-active);
+      --primary-foreground: var(--d-primary-foreground);
+      --action: var(--d-action);
+      --action-hover: var(--d-action-hover);
+      --action-active: var(--d-action-active);
+      --action-foreground: var(--d-action-foreground);
+      --secondary: var(--d-secondary);
+      --secondary-foreground: var(--d-secondary-foreground);
+      --muted: var(--d-muted);
+      --muted-foreground: var(--d-muted-foreground);
+      --accent: var(--d-accent);
+      --accent-hover: var(--d-accent-hover);
+      --accent-foreground: var(--d-accent-foreground);
+      --success: var(--d-success);
+      --success-soft: var(--d-success-soft);
+      --success-foreground: var(--d-success-foreground);
+      --warning: var(--d-warning);
+      --warning-soft: var(--d-warning-soft);
+      --warning-foreground: var(--d-warning-foreground);
+      --info: var(--d-info);
+      --info-soft: var(--d-info-soft);
+      --info-foreground: var(--d-info-foreground);
+      --destructive: var(--d-destructive);
+      --destructive-soft: var(--d-destructive-soft);
+      --destructive-foreground: var(--d-destructive-foreground);
+      --chart-1: var(--d-chart-1);
+      --chart-2: var(--d-chart-2);
+      --chart-3: var(--d-chart-3);
+      --chart-4: var(--d-chart-4);
+      --chart-5: var(--d-chart-5);
+      --border: var(--d-border);
+      --input: var(--d-input);
+      --ring: var(--d-ring);
+      --focus-ring: var(--d-focus-ring);
+    }
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply bg-background text-foreground font-body antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  /* One consistent keyboard focus treatment across the whole app. */
+  :focus-visible {
+    outline: 2px solid hsl(var(--focus-ring));
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background-color: hsl(var(--primary) / 0.18);
+  }
+
+  /* Respect the OS reduced-motion preference everywhere, including the
+     CSS page transition that replaced the JS animation library. */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+/* ==========================================================================
+   Storefront surface helpers (UI-2). Presentation only — every color comes
+   from the tokens above, so light/dark stay in one place.
+   ========================================================================== */
+@layer utilities {
+  /* Horizontal chip/product rails: scroll without a visible scrollbar. */
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@layer components {
+  /* Home hero: soft sage at the top, forest green at the base, with a faint
+     concentric-ripple floor built from the brand tokens (no image, no JS). */
+  .fresh-hero {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    border-radius: var(--radius-2xl);
+    background:
+      radial-gradient(
+        70% 52% at 50% 64%,
+        hsl(var(--background) / 0.55) 0%,
+        hsl(var(--background) / 0) 72%
+      ),
+      linear-gradient(
+        180deg,
+        hsl(var(--secondary)) 0%,
+        hsl(var(--secondary) / 0.9) 34%,
+        hsl(var(--brand) / 0.55) 62%,
+        hsl(var(--brand) / 0.92) 84%,
+        hsl(var(--brand)) 100%
+      );
+  }
+
+  .fresh-hero-rings {
+    position: absolute;
+    left: 50%;
+    top: 66%;
+    z-index: 0;
+    width: 155%;
+    aspect-ratio: 1;
+    transform: translate(-50%, -50%) perspective(680px) rotateX(62deg);
+    transform-origin: 50% 50%;
+    background: repeating-radial-gradient(
+      circle at 50% 50%,
+      hsl(var(--brand-foreground) / 0) 0 12px,
+      hsl(var(--brand-foreground) / 0.16) 12.5px 13.5px,
+      hsl(var(--brand-foreground) / 0) 14px 15px
+    );
+    -webkit-mask-image: radial-gradient(closest-side, #000 52%, transparent 100%);
+    mask-image: radial-gradient(closest-side, #000 52%, transparent 100%);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .fresh-hero-rings {
+      animation: fresh-breathe 9s ease-in-out infinite;
+    }
+  }
+
+  @keyframes fresh-breathe {
+    0%,
+    100% {
+      transform: translate(-50%, -50%) perspective(680px) rotateX(62deg) scale(1);
+      opacity: 0.85;
+    }
+    50% {
+      transform: translate(-50%, -50%) perspective(680px) rotateX(62deg) scale(1.04);
+      opacity: 1;
+    }
+  }
+
+  /* Shared card surface for the storefront: hairline border, soft depth. */
+  .fresh-card {
+    border-radius: var(--radius-xl);
+    border: 1px solid hsl(var(--border) / 0.7);
+    background-color: hsl(var(--card));
+    box-shadow: var(--shadow-xs);
+  }
+}

@@ -1,0 +1,91 @@
+{
+  "name": "Product",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "Arabic product name"
+    },
+    "nameEn": {
+      "type": "string",
+      "description": "Optional English product name"
+    },
+    "categoryId": {
+      "type": "string",
+      "description": "References Category.name slug (fruits/vegetables/greens)"
+    },
+    "image": {
+      "type": "string",
+      "description": "Product photo URL"
+    },
+    "unit": {
+      "type": "string",
+      "enum": [
+        "kg",
+        "piece",
+        "bundle",
+        "box"
+      ]
+    },
+    "unitLabel": {
+      "type": "string",
+      "description": "Arabic unit label e.g. \u0627\u0644\u0643\u064a\u0644\u0648"
+    },
+    "step": {
+      "type": "number",
+      "default": 1,
+      "description": "Quantity increment (0.5 for kg, 1 otherwise)"
+    },
+    "priceHalalas": {
+      "type": "number",
+      "description": "Price in halalas (1 SAR = 100 halalas)"
+    },
+    "stock": {
+      "type": "number",
+      "default": 0,
+      "description": "Available stock in the product's unit"
+    },
+    "active": {
+      "type": "boolean",
+      "default": true,
+      "description": "Visible on the storefront when true"
+    },
+    "description": {
+      "type": "string"
+    },
+    "tags": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "featured / seasonal / popular"
+    },
+    "expiryDate": {
+      "type": "string",
+      "format": "date"
+    }
+  },
+  "required": [
+    "name",
+    "categoryId",
+    "priceHalalas"
+  ],
+  "rls": {
+    "read": {},
+    "create": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "update": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "delete": {
+      "user_condition": {
+        "role": "admin"
+      }
+    }
+  }
+}

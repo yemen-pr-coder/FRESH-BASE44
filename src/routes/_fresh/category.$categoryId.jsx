@@ -1,0 +1,82 @@
+import { useMemo, useState } from "react";
+import { createFileRoute } from "@tanstack/react-router";
+import { Package } from "lucide-react";
+import { listCategories, listStorefrontProducts } from "@/lib/server-fns";
+import { ProductGrid } from "@/components/fresh/ProductGrid";
+import { ProductGridSkeleton } from "@/components/fresh/ProductGridSkeleton";
+import { SubHeader } from "@/components/fresh/SubHeader";
+import { SortBar } from "@/components/fresh/SortBar";
+import { EmptyState } from "@/components/fresh/EmptyState";
+import { PageError } from "@/components/fresh/PageError";
+import { filterProducts, sortProducts } from "@/lib/catalogSort";
+
+export const Route = createFileRoute("/_fresh/category/$categoryId")({
+  head: ({ params }) => ({
+    meta: [{ title: `FRESH — ${params.categoryId}` }],
+  }),
+  loader: async () => {
+    const [categories, products] = await Promise.all([
+      listCategories(),
+      listStorefrontProducts(),
+    ]);
+    return { categories, products };
+  },
+  pendingComponent: () => (
+    <div className="pt-4">
+      <ProductGridSkeleton />
+    </div>
+  ),
+  errorComponent: PageError,
+  component: CategoryScreen,
+});
+
+function CategoryScreen() {
+  const { categoryId } = Route.useParams();
+  const { categories, products } = Route.useLoaderData();
+  const [sort, setSort] = useState("relevance");
+  const [inStockOnly, setInStockOnly] = useState(false);
+
+  const category = categories.find((c) => c.slug === categoryId);
+  const total = products.filter((p) => p.categoryId === categoryId).length;
+
+  const items = useMemo(
+    () => sortProducts(filterProducts(products, { categoryId, inStockOnly }), sort),
+    [products, categoryId, inStockOnly, sort]
+  );
+
+  return (
+    <div className="pt-2">
+      <SubHeader
+        title={category?.name ?? "الفئة"}
+        subtitle={category ? `${total} منتج في هذه الفئة` : undefined}
+      />
+
+      {total === 0 ? (
+        <EmptyState
+          icon={Package}
+          title="لا توجد منتجات"
+          message="لا توجد منتجات في هذه الفئة حالياً."
+        />
+      ) : (
+        <div className="mt-3 space-y-4">
+          <SortBar
+            sort={sort}
+            onSort={setSort}
+            inStockOnly={inStockOnly}
+            onToggleStock={() => setInStockOnly((v) => !v)}
+            resultCount={items.length}
+          />
+          {items.length === 0 ? (
+            <EmptyState
+              icon={Package}
+              title="لا توجد منتجات متوفرة"
+              message="كل منتجات هذه الفئة غير متوفرة حالياً. جرّب إلغاء فلتر التوفر."
+            />
+          ) : (
+            <ProductGrid products={items} />
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

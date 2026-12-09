@@ -1,52 +1,66 @@
-import { Image } from "@/components/ui/image";
+import { useState } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { PromoBanner } from "@/components/fresh/PromoBanner";
+import { cn } from "@/lib/utils";
 
-// Renders the active promotion from the persistent Promotion entity. When no
-// promotion is active, a branded fallback banner is shown instead.
-export function PromoBanner({ promotion }) {
-  const p = promotion;
-  const hasImage = Boolean(p?.image);
+export function PromoCarousel({ promotions = [] }) {
+  const [index, setIndex] = useState(0);
+
+  if (!promotions || promotions.length === 0) {
+    return <PromoBanner promotion={null} />;
+  }
+
+  const safeIndex = index % promotions.length;
+  const active = promotions[safeIndex];
+
+  if (promotions.length === 1) {
+    return <PromoBanner promotion={active} />;
+  }
+
+  const prev = () => setIndex((i) => (i - 1 + promotions.length) % promotions.length);
+  const next = () => setIndex((i) => (i + 1) % promotions.length);
 
   return (
-    <div className="relative overflow-hidden rounded-2xl bg-brand text-brand-foreground">
-      {hasImage && (
-        <>
-          <Image
-            src={p.image}
-            alt={p.title || "عرض"}
-            loading="lazy"
-            decoding="async"
-            className="absolute inset-0 h-full w-full object-cover"
-          />
-          <div
-            className="absolute inset-0 bg-gradient-to-t from-brand/95 via-brand/75 to-brand/40"
-            aria-hidden="true"
-          />
-        </>
-      )}
+    <div className="relative">
+      <PromoBanner promotion={active} />
 
-      <div className="relative z-10 flex min-h-[136px] items-center justify-between gap-4 p-5 md:min-h-[164px] md:p-7">
-        <div className="max-w-lg">
-          <span className="inline-flex rounded-pill bg-brand-foreground/15 px-2.5 py-0.5 text-2xs font-bold">
-            {p?.badge || "عرض"}
-          </span>
-          <h3 className="mt-2 font-heading text-xl font-bold leading-tight md:text-2xl">
-            {p?.title || "عروض موسمية طازجة"}
-          </h3>
-          <p className="mt-1 text-xs opacity-85 md:text-sm">
-            {p?.subtitle || "طازجة يومياً من المزرعة إلى بابك"}
-          </p>
-          {p?.discountPercent ? (
-            <span className="mt-2 inline-flex rounded-pill bg-accent px-2.5 py-1 text-2xs font-bold text-accent-foreground">
-              خصم {p.discountPercent}٪
-            </span>
-          ) : null}
+      <div className="mt-2 flex items-center justify-center gap-2">
+        <button
+          type="button"
+          onClick={prev}
+          aria-label="العرض السابق"
+          className="grid h-8 w-8 place-items-center rounded-pill border border-border bg-card text-foreground transition hover:bg-secondary"
+        >
+          <ChevronRight size={16} aria-hidden="true" />
+        </button>
+
+        <div className="flex items-center gap-1.5">
+          {promotions.map((p, i) => (
+            <button
+              key={p.id || i}
+              type="button"
+              onClick={() => setIndex(i)}
+              aria-label={`عرض ${i + 1}`}
+              aria-current={i === safeIndex ? "true" : undefined}
+              className={cn(
+                "h-2 rounded-pill transition-all",
+                i === safeIndex ? "w-5 bg-primary" : "w-2 bg-border hover:bg-muted-foreground"
+              )}
+            />
+          ))}
         </div>
-        {!hasImage && (
-          <span className="text-5xl opacity-90 select-none" aria-hidden="true">
-            🥬
-          </span>
-        )}
+
+        <button
+          type="button"
+          onClick={next}
+          aria-label="العرض التالي"
+          className="grid h-8 w-8 place-items-center rounded-pill border border-border bg-card text-foreground transition hover:bg-secondary"
+        >
+          <ChevronLeft size={16} aria-hidden="true" />
+        </button>
       </div>
     </div>
   );
 }
+
+export { PromoBanner };

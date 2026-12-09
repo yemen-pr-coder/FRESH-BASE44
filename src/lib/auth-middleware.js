@@ -1,6 +1,7 @@
 import { createClientFromRequest, getAccessToken } from "@base44/sdk";
 import { createMiddleware } from "@tanstack/react-start";
 import { getRequest, setResponseStatus } from "@tanstack/react-start/server";
+import { getLocalMockBase44 } from "@/lib/mockBase44";
 
 // Both middlewares hand handlers the same lazy `context.getBase44()`: a
 // function, not the client, because the client needs the platform headers and
@@ -9,7 +10,19 @@ import { getRequest, setResponseStatus } from "@tanstack/react-start/server";
 // visitor's Authorization header makes the client act as that visitor.
 const withGetBase44 = (next, request = getRequest()) => {
   let client;
-  return next({ context: { getBase44: () => (client ??= createClientFromRequest(request)) } });
+  return next({
+    context: {
+      getBase44: () => {
+        if (client) return client;
+        if (request?.headers?.get?.("Base44-App-Id")) {
+          client = createClientFromRequest(request);
+        } else {
+          client = getLocalMockBase44(request);
+        }
+        return client;
+      },
+    },
+  });
 };
 
 // Applied to every server function by src/start.js: sends the visitor's Base44

@@ -13,6 +13,11 @@ const { dependencies } = JSON.parse(readFileSync(new URL("./package.json", impor
 const PREBUNDLE = Object.keys(dependencies).filter((name) => !NOT_PREBUNDLED.has(name));
 
 export default defineConfig({
+  server: {
+    host: "0.0.0.0",
+    port: 3000,
+    allowedHosts: true,
+  },
   optimizeDeps: { include: PREBUNDLE },
   environments: { ssr: { optimizeDeps: { include: PREBUNDLE } } },
   plugins: [

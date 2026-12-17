@@ -13,7 +13,10 @@ import { EmptyState } from "@/components/fresh/EmptyState";
 import { PageError } from "@/components/fresh/PageError";
 
 export const Route = createFileRoute("/_fresh/checkout/review")({
-  head: () => ({ meta: [{ title: "FRESH — مراجعة الطلب" }] }),
+  ssr: false,
+  head: () => ({
+    meta: [{ title: "FRESH — مراجعة الطلب" }, { name: "robots", content: "noindex, nofollow" }],
+  }),
   loader: async () => ({ storeSettings: await getStoreSettings() }),
   errorComponent: PageError,
   component: CheckoutReviewScreen,
@@ -66,16 +69,18 @@ function CheckoutReviewScreen() {
               <MapPin size={18} aria-hidden="true" />
             </span>
             <div className="flex-1">
-              <p className="text-sm font-bold">عنوان التوصيل</p>
+              <p className="text-sm font-bold">بيانات المستلم والتوصيل</p>
               {address ? (
                 <>
-                  <p className="text-sm">{address.label}</p>
+                  <p className="text-sm font-medium">
+                    {address.recipientName} · <span dir="ltr">{address.phone}</span>
+                  </p>
                   <p className="text-2xs text-muted-foreground">
                     {address.details}، {address.city}
                   </p>
                 </>
               ) : (
-                <p className="text-sm text-destructive">لم يتم اختيار عنوان</p>
+                <p className="text-sm text-destructive">يرجى استكمال بيانات التوصيل أولاً</p>
               )}
             </div>
             <Link

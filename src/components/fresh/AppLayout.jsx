@@ -1,19 +1,21 @@
 import { Outlet, useLocation } from "@tanstack/react-router";
 import { AppHeader } from "./AppHeader";
+import { AppFooter } from "./AppFooter";
 import { BottomNav } from "./BottomNav";
 
 export function AppLayout() {
   const location = useLocation();
   return (
-    <div className="min-h-screen bg-background">
+    <div className="flex min-h-screen flex-col bg-background">
       <AppHeader />
-      <main className="mx-auto min-h-[calc(100vh-64px)] w-full max-w-wide px-4 pb-28 md:px-6 md:pb-16">
+      <main className="mx-auto w-full max-w-wide flex-1 px-4 pb-8 md:px-6">
         {/* Route transition in pure CSS (no animation library) and it respects
             prefers-reduced-motion through the global rule in index.css. */}
         <div key={location.pathname} className="animate-page-in">
           <Outlet />
         </div>
       </main>
+      <AppFooter />
       <BottomNav />
     </div>
   );

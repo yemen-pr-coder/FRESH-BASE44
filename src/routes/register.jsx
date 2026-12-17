@@ -7,7 +7,9 @@ import { DemoBadge } from "@/components/fresh/DemoBadge";
 
 export const Route = createFileRoute("/register")({
   ssr: false,
-  head: () => ({ meta: [{ title: "FRESH — إنشاء حساب" }] }),
+  head: () => ({
+    meta: [{ title: "FRESH — إنشاء حساب" }, { name: "robots", content: "noindex, nofollow" }],
+  }),
   component: RegisterScreen,
 });
 

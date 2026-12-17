@@ -6,7 +6,10 @@ import { StatusPill } from "@/components/fresh/StatusPill";
 import { DemoBadge } from "@/components/fresh/DemoBadge";
 
 export const Route = createFileRoute("/_fresh/order/confirm")({
-  head: () => ({ meta: [{ title: "FRESH — تأكيد الطلب" }] }),
+  ssr: false,
+  head: () => ({
+    meta: [{ title: "FRESH — تأكيد الطلب" }, { name: "robots", content: "noindex, nofollow" }],
+  }),
   component: ConfirmScreen,
 });
 

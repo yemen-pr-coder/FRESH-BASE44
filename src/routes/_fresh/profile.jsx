@@ -30,7 +30,8 @@ import {
 } from "@/components/ui/alert-dialog";
 
 export const Route = createFileRoute("/_fresh/profile")({
-  head: () => ({ meta: [{ title: "FRESH — حسابي" }] }),
+  ssr: false,
+  head: () => ({ meta: [{ title: "FRESH — حسابي" }, { name: "robots", content: "noindex, nofollow" }] }),
   component: ProfileScreen,
 });
 

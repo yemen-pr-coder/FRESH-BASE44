@@ -15,15 +15,22 @@ function seed() {
 }
 
 export function OrdersProvider({ children }) {
-  const [orders, setOrders] = useState(seed);
+  const [orders, setOrders] = useState(DEMO_ORDERS);
+  const [hydrated, setHydrated] = useState(false);
 
   useEffect(() => {
+    setOrders(seed());
+    setHydrated(true);
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated) return;
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(orders));
     } catch {
       /* ignore */
     }
-  }, [orders]);
+  }, [orders, hydrated]);
 
   const value = useMemo(
     () => ({

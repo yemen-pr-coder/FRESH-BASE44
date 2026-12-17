@@ -9,7 +9,8 @@ import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { RefreshIndicator } from "@/components/fresh/RefreshIndicator";
 
 export const Route = createFileRoute("/_fresh/orders/")({
-  head: () => ({ meta: [{ title: "FRESH — طلباتي" }] }),
+  ssr: false,
+  head: () => ({ meta: [{ title: "FRESH — طلباتي" }, { name: "robots", content: "noindex, nofollow" }] }),
   component: OrdersScreen,
 });
 

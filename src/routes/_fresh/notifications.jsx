@@ -4,7 +4,8 @@ import { SubHeader } from "@/components/fresh/SubHeader";
 import { DemoBadge } from "@/components/fresh/DemoBadge";
 
 export const Route = createFileRoute("/_fresh/notifications")({
-  head: () => ({ meta: [{ title: "FRESH — الإشعارات" }] }),
+  ssr: false,
+  head: () => ({ meta: [{ title: "FRESH — الإشعارات" }, { name: "robots", content: "noindex, nofollow" }] }),
   component: NotificationsScreen,
 });
 

@@ -6,9 +6,20 @@ import { CategoryTile } from "@/components/fresh/CategoryTile";
 import { EmptyState } from "@/components/fresh/EmptyState";
 import { ProductGridSkeleton } from "@/components/fresh/ProductGridSkeleton";
 import { PageError } from "@/components/fresh/PageError";
+import { PUBLIC_CACHE_HEADERS, buildBreadcrumbJsonLd, buildSeoHead } from "@/lib/seo";
 
 export const Route = createFileRoute("/_fresh/categories")({
-  head: () => ({ meta: [{ title: "FRESH — الفئات" }] }),
+  headers: () => PUBLIC_CACHE_HEADERS,
+  head: () =>
+    buildSeoHead({
+      title: "FRESH — تصفح الفئات الطازجة",
+      description: "تصفح جميع أقسام الفواكه والخضروات والتمور والورقيات الطازجة المختارة يومياً في متجر FRESH.",
+      path: "/categories",
+      jsonLd: buildBreadcrumbJsonLd([
+        { name: "الرئيسية", path: "/" },
+        { name: "الفئات", path: "/categories" },
+      ]),
+    }),
   loader: async () => {
     const [categories, products] = await Promise.all([
       listCategories(),

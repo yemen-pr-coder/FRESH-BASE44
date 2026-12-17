@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useLocation } from "@tanstack/react-router";
-import { Bell, Leaf, Menu, ShoppingBag, User } from "lucide-react";
+import { Bell, Menu, ShoppingBag, User } from "lucide-react";
+import { BrandLogo } from "@/components/fresh/BrandLogo";
 import { HeaderSearch } from "@/components/fresh/HeaderSearch";
 import { MobileMenu } from "@/components/fresh/MobileMenu";
 import { useCart } from "@/lib/cartContext";
@@ -9,12 +10,12 @@ import { cn } from "@/lib/utils";
 const NAV = [
   { to: "/", label: "الرئيسية" },
   { to: "/categories", label: "الفئات" },
-  { to: "/favorites", label: "المفضلة" },
+  { to: "/how-to-shop", label: "طريقة التسوق" },
   { to: "/orders", label: "طلباتي" },
 ];
 
 const iconButton =
-  "relative grid h-11 w-11 place-items-center rounded-pill text-foreground transition hover:bg-secondary active:opacity-70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-action";
+  "relative grid h-11 w-11 place-items-center rounded-xl text-foreground transition hover:bg-secondary active:opacity-70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-action";
 
 export function AppHeader() {
   const { pathname } = useLocation();
@@ -27,23 +28,16 @@ export function AppHeader() {
         <div className="flex h-16 items-center gap-3">
           <Link
             to="/"
-            className="flex shrink-0 items-center gap-2 rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-action"
+            className="flex shrink-0 items-center gap-2.5 rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-action"
             aria-label="FRESH — الصفحة الرئيسية"
           >
-            <span className="grid h-10 w-10 place-items-center rounded-xl bg-brand text-brand-foreground">
-              <Leaf size={20} aria-hidden="true" />
-            </span>
-            <span className="leading-none">
-              <span className="block font-heading text-lg font-extrabold tracking-tight text-primary">
-                FRESH
-              </span>
-              <span className="mt-0.5 block text-2xs font-medium text-muted-foreground">
-                طازج يومياً
-              </span>
+            <BrandLogo size={38} />
+            <span className="font-heading text-lg font-extrabold tracking-tight text-primary whitespace-nowrap">
+              FRESH
             </span>
           </Link>
 
-          <nav className="ms-4 hidden items-center gap-1 md:flex" aria-label="التنقل الرئيسي">
+          <nav className="ms-6 hidden items-center gap-5 md:flex" aria-label="التنقل الرئيسي">
             {NAV.map((item) => {
               const active =
                 item.to === "/" ? pathname === "/" : pathname.startsWith(item.to);
@@ -53,10 +47,10 @@ export function AppHeader() {
                   to={item.to}
                   aria-current={active ? "page" : undefined}
                   className={cn(
-                    "rounded-pill px-3 py-2 text-sm font-semibold transition-colors",
+                    "whitespace-nowrap border-b-2 py-1 text-sm font-semibold transition-colors",
                     active
-                      ? "bg-secondary text-foreground"
-                      : "text-muted-foreground hover:bg-secondary/70 hover:text-foreground"
+                      ? "border-primary text-primary"
+                      : "border-transparent text-muted-foreground hover:border-border hover:text-foreground"
                   )}
                 >
                   {item.label}

@@ -13,11 +13,48 @@ import { SectionHeader } from "@/components/fresh/SectionHeader";
 import { StickyActionBar } from "@/components/fresh/StickyActionBar";
 import { PageError } from "@/components/fresh/PageError";
 import { cn } from "@/lib/utils";
+import {
+  PUBLIC_CACHE_HEADERS,
+  buildBreadcrumbJsonLd,
+  buildProductJsonLd,
+  buildSeoHead,
+} from "@/lib/seo";
 
 const TAG_LABELS = { featured: "مميز", seasonal: "موسمي", popular: "الأكثر طلباً" };
 
 export const Route = createFileRoute("/_fresh/product/$productId")({
-  head: () => ({ meta: [{ title: "FRESH — تفاصيل المنتج" }] }),
+  headers: () => PUBLIC_CACHE_HEADERS,
+  head: ({ loaderData, params }) => {
+    const product = loaderData?.product;
+    const path = `/product/${encodeURIComponent(params.productId)}`;
+    if (!product) {
+      return buildSeoHead({
+        title: "FRESH — المنتج غير موجود",
+        path,
+        noIndex: true,
+      });
+    }
+    const priceLabel = formatSar(product.priceHalalas);
+    const description =
+      product.description ||
+      `اطلب ${product.name} (${product.unitLabel || "طازج"}) بسعر ${priceLabel} من متجر FRESH مع توصيل مبرد والدفع عند الاستلام.`;
+
+    return buildSeoHead({
+      title: `${product.name} (${priceLabel}) — FRESH`,
+      description,
+      path,
+      type: "product",
+      image: product.image,
+      jsonLd: [
+        buildProductJsonLd(product),
+        buildBreadcrumbJsonLd([
+          { name: "الرئيسية", path: "/" },
+          { name: "الفئات", path: "/categories" },
+          { name: product.name, path },
+        ]),
+      ],
+    });
+  },
   loader: async ({ params }) => {
     const [product, products] = await Promise.all([
       getProduct({ data: { id: params.productId } }),

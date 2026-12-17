@@ -9,21 +9,26 @@ const DemoAuthContext = createContext(null);
 const STORAGE_KEY = "fresh_demo_user_v1";
 
 export function DemoAuthProvider({ children }) {
-  const [user, setUser] = useState(() => {
-    try {
-      return JSON.parse(localStorage.getItem(STORAGE_KEY)) || null;
-    } catch {
-      return null;
-    }
-  });
+  const [user, setUser] = useState(null);
+  const [hydrated, setHydrated] = useState(false);
 
   useEffect(() => {
+    try {
+      setUser(JSON.parse(localStorage.getItem(STORAGE_KEY)) || null);
+    } catch {
+      setUser(null);
+    }
+    setHydrated(true);
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated) return;
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(user));
     } catch {
       /* ignore */
     }
-  }, [user]);
+  }, [user, hydrated]);
 
   const value = useMemo(
     () => ({

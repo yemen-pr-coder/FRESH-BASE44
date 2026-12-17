@@ -24,7 +24,10 @@ import {
 } from "@/components/ui/alert-dialog";
 
 export const Route = createFileRoute("/_fresh/cart")({
-  head: () => ({ meta: [{ title: "FRESH — السلة" }] }),
+  ssr: false,
+  head: () => ({
+    meta: [{ title: "FRESH — السلة" }, { name: "robots", content: "noindex, nofollow" }],
+  }),
   loader: async () => ({ storeSettings: await getStoreSettings() }),
   errorComponent: PageError,
   component: CartScreen,

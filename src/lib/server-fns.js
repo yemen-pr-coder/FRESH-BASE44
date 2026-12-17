@@ -43,7 +43,7 @@ export const listStorefrontProducts = createServerFn({ method: "GET" }).handler(
 );
 
 export const getProduct = createServerFn({ method: "GET" })
-  .inputValidator(z.object({ id: z.string() }))
+  .validator(z.object({ id: z.string() }))
   .handler(async ({ data, context }) => {
     const b = context.getBase44();
     try {
@@ -61,7 +61,7 @@ export const listCategories = createServerFn({ method: "GET" }).handler(
   async ({ context }) => {
     const page = await context.getBase44().entities.Category.filter(
       { active: true },
-      { sort: "sortOrder", limit: 100, fields: ["name", "emoji", "sortOrder", "active"] }
+      { sort: "sortOrder", limit: 100, fields: ["name", "slug", "emoji", "sortOrder", "active"] }
     );
     return page.items;
   }
@@ -166,7 +166,7 @@ const STATUS_LABELS = {
 // admin-only under RLS — a customer can no longer create an order directly
 // through the public SDK.
 export const placeOrder = createServerFn({ method: "POST" })
-  .inputValidator(OrderInput)
+  .validator(OrderInput)
   .handler(async ({ data, context }) => {
     // Service role: stock deduction and movement writes are privileged (Product
     // update + StockMovement create are admin-only under RLS), so the anonymous
@@ -198,11 +198,15 @@ export const placeOrder = createServerFn({ method: "POST" })
     const { errors, valid, pricedItems } = validateAndPriceItems(data.items, productsById);
     if (!valid) throw Object.assign(new Error("بيانات الطلب غير صحيحة"), { status: 400, details: errors });
 
-    // 3. Authoritative store rules. The delivery fee and the minimum order are
-    //    resolved from the saved StoreSettings — the request carries no money —
-    //    and are checked BEFORE any stock is touched, so a rejected order
-    //    changes nothing.
+    // 3. Authoritative store rules. Store open status, delivery fee and minimum order
+    //    are resolved from saved StoreSettings BEFORE touching any stock.
     const settings = await readStoreSettings(admin);
+    if (settings.isOpen === false) {
+      throw Object.assign(
+        new Error("المتجر مغلق حالياً ولا يستقبل طلبات جديدة"),
+        { status: 409, code: "STORE_CLOSED" }
+      );
+    }
     const totals = computeOrderTotals(pricedItems, settings);
     if (!totals.meetsMinimum) {
       throw Object.assign(new Error(totals.error), { status: 400, code: "MIN_ORDER" });
@@ -378,7 +382,7 @@ export const adminListProducts = createServerFn({ method: "GET" })
 
 export const adminCreateProduct = createServerFn({ method: "POST" })
   .middleware([requireAdmin])
-  .inputValidator(ProductInput)
+  .validator(ProductInput)
   .handler(async ({ data, context }) => {
     const { errors, valid } = validateProduct(data);
     if (!valid) throw Object.assign(new Error("بيانات المنتج غير صحيحة"), { status: 400, details: errors });
@@ -387,7 +391,7 @@ export const adminCreateProduct = createServerFn({ method: "POST" })
 
 export const adminUpdateProduct = createServerFn({ method: "POST" })
   .middleware([requireAdmin])
-  .inputValidator(ProductInput.partial().extend({ id: z.string() }))
+  .validator(ProductInput.partial().extend({ id: z.string() }))
   .handler(async ({ data, context }) => {
     const { id, ...patch } = data;
     if (Object.keys(patch).length) {
@@ -399,7 +403,7 @@ export const adminUpdateProduct = createServerFn({ method: "POST" })
 
 export const adminDeleteProduct = createServerFn({ method: "POST" })
   .middleware([requireAdmin])
-  .inputValidator(z.object({ id: z.string() }))
+  .validator(z.object({ id: z.string() }))
   .handler(async ({ data, context }) => {
     await context.getBase44().entities.Product.delete(data.id);
     return { ok: true };
@@ -425,14 +429,14 @@ export const adminListCategories = createServerFn({ method: "GET" })
 
 export const adminCreateCategory = createServerFn({ method: "POST" })
   .middleware([requireAdmin])
-  .inputValidator(CategoryInput)
+  .validator(CategoryInput)
   .handler(async ({ data, context }) =>
     context.getBase44().entities.Category.create({ ...data, active: data.active ?? true })
   );
 
 export const adminUpdateCategory = createServerFn({ method: "POST" })
   .middleware([requireAdmin])
-  .inputValidator(CategoryInput.partial().extend({ id: z.string() }))
+  .validator(CategoryInput.partial().extend({ id: z.string() }))
   .handler(async ({ data, context }) => {
     const { id, ...patch } = data;
     return context.getBase44().entities.Category.update(id, patch);
@@ -440,7 +444,7 @@ export const adminUpdateCategory = createServerFn({ method: "POST" })
 
 export const adminDeleteCategory = createServerFn({ method: "POST" })
   .middleware([requireAdmin])
-  .inputValidator(z.object({ id: z.string() }))
+  .validator(z.object({ id: z.string() }))
   .handler(async ({ data, context }) => {
     await context.getBase44().entities.Category.delete(data.id);
     return { ok: true };
@@ -459,7 +463,7 @@ export const adminListOrders = createServerFn({ method: "GET" })
 
 export const adminGetOrder = createServerFn({ method: "GET" })
   .middleware([requireAdmin])
-  .inputValidator(z.object({ id: z.string() }))
+  .validator(z.object({ id: z.string() }))
   .handler(async ({ data, context }) => {
     const b = context.getBase44();
     try {
@@ -474,7 +478,7 @@ const StatusInput = z.object({ id: z.string(), status: z.enum(ORDER_STATUSES) })
 
 export const adminUpdateOrderStatus = createServerFn({ method: "POST" })
   .middleware([requireAdmin])
-  .inputValidator(StatusInput)
+  .validator(StatusInput)
   .handler(async ({ data, context }) => {
     const b = context.getBase44();
     const admin = b.asServiceRole;
@@ -570,7 +574,7 @@ export const adminListPromotions = createServerFn({ method: "GET" })
 
 export const adminCreatePromotion = createServerFn({ method: "POST" })
   .middleware([requireAdmin])
-  .inputValidator(PromotionInput)
+  .validator(PromotionInput)
   .handler(async ({ data, context }) => {
     const { errors, valid } = validatePromotion(data);
     if (!valid) throw Object.assign(new Error("بيانات العرض غير صحيحة"), { status: 400, details: errors });
@@ -579,7 +583,7 @@ export const adminCreatePromotion = createServerFn({ method: "POST" })
 
 export const adminUpdatePromotion = createServerFn({ method: "POST" })
   .middleware([requireAdmin])
-  .inputValidator(PromotionInput.partial().extend({ id: z.string() }))
+  .validator(PromotionInput.partial().extend({ id: z.string() }))
   .handler(async ({ data, context }) => {
     const { id, ...patch } = data;
     if (Object.keys(patch).length) {
@@ -591,7 +595,7 @@ export const adminUpdatePromotion = createServerFn({ method: "POST" })
 
 export const adminDeletePromotion = createServerFn({ method: "POST" })
   .middleware([requireAdmin])
-  .inputValidator(z.object({ id: z.string() }))
+  .validator(z.object({ id: z.string() }))
   .handler(async ({ data, context }) => {
     await context.getBase44().entities.Promotion.delete(data.id);
     return { ok: true };
@@ -626,7 +630,7 @@ export const getStoreSettings = createServerFn({ method: "GET" }).handler(
 // never by hiding the form in the UI. Re-validated server-side.
 export const adminUpdateStoreSettings = createServerFn({ method: "POST" })
   .middleware([requireAdmin])
-  .inputValidator(StoreSettingsInput)
+  .validator(StoreSettingsInput)
   .handler(async ({ data, context }) => {
     const { errors, valid } = validateStoreSettings(data);
     if (!valid) throw Object.assign(new Error("بيانات المتجر غير صحيحة"), { status: 400, details: errors });

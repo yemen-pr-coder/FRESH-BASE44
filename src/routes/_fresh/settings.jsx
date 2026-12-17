@@ -14,7 +14,8 @@ import { canManageStoreSettings } from "@/lib/adminValidation";
 import { getStoreSettings } from "@/lib/server-fns";
 
 export const Route = createFileRoute("/_fresh/settings")({
-  head: () => ({ meta: [{ title: "FRESH — الإعدادات" }] }),
+  ssr: false,
+  head: () => ({ meta: [{ title: "FRESH — الإعدادات" }, { name: "robots", content: "noindex, nofollow" }] }),
   loader: async () => ({ storeSettings: await getStoreSettings() }),
   component: SettingsScreen,
 });

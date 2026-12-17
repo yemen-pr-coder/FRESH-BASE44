@@ -7,7 +7,9 @@ import { DemoBadge } from "@/components/fresh/DemoBadge";
 
 export const Route = createFileRoute("/login")({
   ssr: false,
-  head: () => ({ meta: [{ title: "FRESH — تسجيل الدخول" }] }),
+  head: () => ({
+    meta: [{ title: "FRESH — تسجيل الدخول" }, { name: "robots", content: "noindex, nofollow" }],
+  }),
   component: LoginScreen,
 });
 

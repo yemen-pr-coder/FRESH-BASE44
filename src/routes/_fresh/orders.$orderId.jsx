@@ -8,7 +8,8 @@ import { EmptyState } from "@/components/fresh/EmptyState";
 import { DemoBadge } from "@/components/fresh/DemoBadge";
 
 export const Route = createFileRoute("/_fresh/orders/$orderId")({
-  head: () => ({ meta: [{ title: "FRESH — تفاصيل الطلب" }] }),
+  ssr: false,
+  head: () => ({ meta: [{ title: "FRESH — تفاصيل الطلب" }, { name: "robots", content: "noindex, nofollow" }] }),
   component: OrderDetailsScreen,
 });
 

@@ -21,7 +21,10 @@ import { cn } from "@/lib/utils";
 const ICONS = { cash: Banknote, card: CreditCard, applepay: Wallet };
 
 export const Route = createFileRoute("/_fresh/checkout/payment")({
-  head: () => ({ meta: [{ title: "FRESH — طريقة الدفع" }] }),
+  ssr: false,
+  head: () => ({
+    meta: [{ title: "FRESH — طريقة الدفع" }, { name: "robots", content: "noindex, nofollow" }],
+  }),
   loader: async () => ({ storeSettings: await getStoreSettings() }),
   errorComponent: PageError,
   component: CheckoutPaymentScreen,
@@ -49,6 +52,11 @@ function CheckoutPaymentScreen() {
 
   const place = async () => {
     if (lines.length === 0) return;
+    if (!address) {
+      toast.error("يرجى إدخال بيانات التوصيل أولاً");
+      navigate({ to: "/checkout" });
+      return;
+    }
     setPlacing(true);
     try {
       const created = await placeOrderFn({
@@ -58,10 +66,12 @@ function CheckoutPaymentScreen() {
             quantity: line.quantity,
           })),
           idempotencyKey,
-          addressLabel: address?.label,
-          addressDetails: address?.details,
-          city: address?.city,
-          paymentMethodId,
+          customerName: address.recipientName,
+          customerPhone: address.phone,
+          addressLabel: address.label,
+          addressDetails: address.details,
+          city: address.city,
+          paymentMethodId: "cash",
         },
       });
       // Keep a local copy for the customer's "my orders" view (public app, no
@@ -120,24 +130,27 @@ function CheckoutPaymentScreen() {
 
       <div className="mt-4 grid gap-4 lg:grid-cols-[1fr_22rem] lg:items-start lg:gap-6">
         <div className="space-y-3">
-          <div className="flex items-start gap-2 rounded-2xl border border-accent/30 bg-accent/10 p-3">
-            <Info size={17} className="mt-0.5 shrink-0 text-accent" aria-hidden="true" />
-            <p className="text-2xs leading-relaxed text-accent-foreground">
-              لا تتم معالجة أي دفع إلكتروني في هذا الإصدار. يُحفظ الطلب فعلياً ويُسدّد عند الاستلام.
+          <div className="flex items-start gap-2 rounded-2xl border border-action/30 bg-action/5 p-3">
+            <Info size={17} className="mt-0.5 shrink-0 text-action" aria-hidden="true" />
+            <p className="text-2xs leading-relaxed text-foreground">
+              يتوفر حالياً الدفع عند الاستلام (نقداً أو شبكة مع المندوب). سيتم تفعيل الدفع الإلكتروني عبر مدى وApple Pay فور استكمال التوثيق التجاري.
             </p>
           </div>
 
           {PAYMENT_METHODS.map((method) => {
             const Icon = ICONS[method.icon] || Wallet;
-            const active = paymentMethodId === method.id;
+            const enabled = method.id === "cash";
+            const active = enabled && paymentMethodId === method.id;
             return (
               <button
                 key={method.id}
                 type="button"
-                onClick={() => setPaymentMethodId(method.id)}
+                disabled={!enabled}
+                onClick={() => enabled && setPaymentMethodId(method.id)}
                 aria-pressed={active}
                 className={cn(
                   "flex w-full items-center gap-3 rounded-2xl border bg-card p-4 text-start transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-action",
+                  !enabled && "cursor-not-allowed opacity-60",
                   active
                     ? "border-action ring-1 ring-action"
                     : "border-border hover:border-action/40"
@@ -152,7 +165,12 @@ function CheckoutPaymentScreen() {
                   <Icon size={20} aria-hidden="true" />
                 </span>
                 <div className="flex-1">
-                  <p className="text-sm font-bold">{method.name}</p>
+                  <div className="flex items-center gap-2">
+                    <p className="text-sm font-bold">{method.name}</p>
+                    <span className="text-2xs font-semibold text-muted-foreground">
+                      {enabled ? "· متاح الآن" : "· قريباً بعد التوثيق"}
+                    </span>
+                  </div>
                   <p className="text-2xs text-muted-foreground">{method.description}</p>
                 </div>
                 <span
@@ -170,13 +188,15 @@ function CheckoutPaymentScreen() {
             <p className="text-sm font-bold">التوصيل إلى</p>
             {address ? (
               <>
-                <p className="mt-1 text-sm">{address.label}</p>
+                <p className="mt-1 text-sm font-medium">
+                  {address.recipientName} · <span dir="ltr">{address.phone}</span>
+                </p>
                 <p className="text-2xs text-muted-foreground">
                   {address.details}، {address.city}
                 </p>
               </>
             ) : (
-              <p className="mt-1 text-sm text-destructive">لم يتم اختيار عنوان</p>
+              <p className="mt-1 text-sm text-destructive">يرجى إدخال بيانات التوصيل أولاً</p>
             )}
           </div>
         </div>

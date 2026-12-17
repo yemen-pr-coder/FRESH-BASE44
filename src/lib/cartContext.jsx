@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useReducer } from "react";
+import { createContext, useContext, useEffect, useMemo, useReducer, useState } from "react";
 import { lineTotalHalalas } from "@/lib/money";
 import { computeSubtotal, computeDeliveryFee, computeTotal } from "@/lib/cartUtils";
 
@@ -7,9 +7,10 @@ const CartContext = createContext(null);
 // demo catalog. The snapshot locks the price at add-time (standard cart behavior).
 const STORAGE_KEY = "fresh_cart_v2";
 
-function init() {
+function loadStoredCart() {
   try {
-    return JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
+    const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY));
+    return Array.isArray(parsed) ? parsed : [];
   } catch {
     return [];
   }
@@ -17,6 +18,8 @@ function init() {
 
 function reducer(state, action) {
   switch (action.type) {
+    case "hydrate":
+      return Array.isArray(action.items) ? action.items : [];
     case "add": {
       const { product, quantity } = action;
       const existing = state.find((i) => i.productId === product.id);
@@ -42,15 +45,22 @@ function reducer(state, action) {
 }
 
 export function CartProvider({ children }) {
-  const [items, dispatch] = useReducer(reducer, undefined, init);
+  const [items, dispatch] = useReducer(reducer, []);
+  const [hydrated, setHydrated] = useState(false);
 
   useEffect(() => {
+    dispatch({ type: "hydrate", items: loadStoredCart() });
+    setHydrated(true);
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated) return;
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
     } catch {
       /* ignore */
     }
-  }, [items]);
+  }, [items, hydrated]);
 
   const value = useMemo(() => {
     const lines = items

@@ -9,6 +9,7 @@ import { StoreNotice } from "@/components/fresh/StoreNotice";
 import { PageError } from "@/components/fresh/PageError";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { RefreshIndicator } from "@/components/fresh/RefreshIndicator";
+import { PUBLIC_CACHE_HEADERS, SITE_DEFAULT_DESCRIPTION, SITE_DEFAULT_TITLE, buildSeoHead } from "@/lib/seo";
 import {
   listStorefrontProducts,
   listCategories,
@@ -17,15 +18,13 @@ import {
 } from "@/lib/server-fns";
 
 export const Route = createFileRoute("/_fresh/")({
-  head: () => ({
-    meta: [
-      { title: "FRESH — فواكه وخضروات طازجة" },
-      {
-        name: "description",
-        content: "تطبيق FRESH لتوصيل الفواكه والخضروات والورقيات الطازجة في السعودية.",
-      },
-    ],
-  }),
+  headers: () => PUBLIC_CACHE_HEADERS,
+  head: () =>
+    buildSeoHead({
+      title: SITE_DEFAULT_TITLE,
+      description: SITE_DEFAULT_DESCRIPTION,
+      path: "/",
+    }),
   loader: async () => {
     const [products, categories, promotions, storeSettings] = await Promise.all([
       listStorefrontProducts(),
@@ -111,13 +110,6 @@ function HomeScreen() {
       )}
 
       <StoreNotice settings={storeSettings} />
-
-      <footer className="border-t border-border pb-2 pt-6 text-center">
-        <p className="font-heading text-sm font-extrabold tracking-tight text-primary">FRESH</p>
-        <p className="mt-1 text-2xs text-muted-foreground">
-          فواكه وخضروات وورقيات طازجة · توصيل داخل الرياض
-        </p>
-      </footer>
     </div>
   );
 }

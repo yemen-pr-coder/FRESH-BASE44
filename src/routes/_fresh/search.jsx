@@ -9,9 +9,18 @@ import { SortBar } from "@/components/fresh/SortBar";
 import { EmptyState } from "@/components/fresh/EmptyState";
 import { PageError } from "@/components/fresh/PageError";
 import { filterProducts, sortProducts } from "@/lib/catalogSort";
+import { buildSeoHead } from "@/lib/seo";
 
 export const Route = createFileRoute("/_fresh/search")({
-  head: () => ({ meta: [{ title: "FRESH — بحث" }] }),
+  head: ({ match }) => {
+    const q = match?.search?.q;
+    return buildSeoHead({
+      title: q ? `FRESH — نتائج البحث: ${q}` : "FRESH — البحث في المنتجات الطازجة",
+      description: "ابحث في تشكيلة متجر FRESH من الفواكه والخضروات والتمور والورقيات الطازجة.",
+      path: "/search",
+      noIndex: Boolean(q),
+    });
+  },
   validateSearch: (search) => ({
     q: typeof search.q === "string" && search.q ? search.q : undefined,
   }),

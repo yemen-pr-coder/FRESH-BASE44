@@ -4,21 +4,27 @@ const FavoritesContext = createContext(null);
 const STORAGE_KEY = "fresh_favorites_v1";
 
 export function FavoritesProvider({ children }) {
-  const [ids, setIds] = useState(() => {
-    try {
-      return new Set(JSON.parse(localStorage.getItem(STORAGE_KEY)) || []);
-    } catch {
-      return new Set();
-    }
-  });
+  const [ids, setIds] = useState(() => new Set());
+  const [hydrated, setHydrated] = useState(false);
 
   useEffect(() => {
+    try {
+      const stored = JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
+      if (Array.isArray(stored)) setIds(new Set(stored));
+    } catch {
+      /* ignore */
+    }
+    setHydrated(true);
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated) return;
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify([...ids]));
     } catch {
       /* ignore */
     }
-  }, [ids]);
+  }, [ids, hydrated]);
 
   const value = useMemo(
     () => ({

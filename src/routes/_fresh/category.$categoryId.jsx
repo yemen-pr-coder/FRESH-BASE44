@@ -9,11 +9,33 @@ import { SortBar } from "@/components/fresh/SortBar";
 import { EmptyState } from "@/components/fresh/EmptyState";
 import { PageError } from "@/components/fresh/PageError";
 import { filterProducts, sortProducts } from "@/lib/catalogSort";
+import { PUBLIC_CACHE_HEADERS, buildBreadcrumbJsonLd, buildSeoHead } from "@/lib/seo";
 
 export const Route = createFileRoute("/_fresh/category/$categoryId")({
-  head: ({ params }) => ({
-    meta: [{ title: `FRESH — ${params.categoryId}` }],
-  }),
+  headers: () => PUBLIC_CACHE_HEADERS,
+  head: ({ loaderData, params }) => {
+    const category = (loaderData?.categories || []).find((c) => c.slug === params.categoryId);
+    const name = category?.name || params.categoryId;
+    const path = `/category/${encodeURIComponent(params.categoryId)}`;
+    return buildSeoHead({
+      title: `FRESH — ${name} طازجة يومياً`,
+      description: `تسوّق قسم ${name} من متجر FRESH: منتجات مختارة يومياً من المزارع بتغليف مبرد وتوصيل سريع في السعودية.`,
+      path,
+      jsonLd: [
+        {
+          "@context": "https://schema.org",
+          "@type": "CollectionPage",
+          name,
+          description: `منتجات قسم ${name} الطازجة في متجر FRESH`,
+        },
+        buildBreadcrumbJsonLd([
+          { name: "الرئيسية", path: "/" },
+          { name: "الفئات", path: "/categories" },
+          { name, path },
+        ]),
+      ],
+    });
+  },
   loader: async () => {
     const [categories, products] = await Promise.all([
       listCategories(),

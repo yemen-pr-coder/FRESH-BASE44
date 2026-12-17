@@ -11,7 +11,10 @@ import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { RefreshIndicator } from "@/components/fresh/RefreshIndicator";
 
 export const Route = createFileRoute("/_fresh/favorites")({
-  head: () => ({ meta: [{ title: "FRESH — المفضلة" }] }),
+  ssr: false,
+  head: () => ({
+    meta: [{ title: "FRESH — المفضلة" }, { name: "robots", content: "noindex, nofollow" }],
+  }),
   loader: async () => ({ products: await listStorefrontProducts() }),
   pendingComponent: () => (
     <div className="pt-4">

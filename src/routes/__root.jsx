@@ -11,6 +11,13 @@ import { FavoritesProvider } from "@/lib/favoritesContext";
 import { DemoAuthProvider } from "@/lib/demoAuthContext";
 import { OrdersProvider } from "@/lib/ordersContext";
 import { CheckoutProvider } from "@/lib/checkoutContext";
+import {
+  SITE_DEFAULT_DESCRIPTION,
+  SITE_DEFAULT_TITLE,
+  SITE_NAME,
+  buildOrganizationJsonLd,
+  buildWebsiteJsonLd,
+} from "@/lib/seo";
 import { Base44Scripts } from "base44:document";
 import appCss from "@/index.css?url";
 
@@ -20,8 +27,14 @@ export const Route = createRootRoute({
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "FRESH — توصيل فواكه وخضروات طازجة" },
-      { name: "description", content: "FRESH: تطبيق توصيل الفواكه والخضروات والورقيات الطازجة في السعودية." },
+      { title: SITE_DEFAULT_TITLE },
+      { name: "description", content: SITE_DEFAULT_DESCRIPTION },
+      { property: "og:site_name", content: SITE_NAME },
+      { property: "og:locale", content: "ar_SA" },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+      { "script:ld+json": buildOrganizationJsonLd() },
+      { "script:ld+json": buildWebsiteJsonLd() },
     ],
     // No icon link: the platform adds the app's logo when serving.
     // Fonts load with preconnect + display=swap so text paints immediately.

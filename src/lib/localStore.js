@@ -1,8 +1,8 @@
-// In-memory Base44 mock store for running outside the Base44 platform
-// (e.g. AI Studio preview / local development without Base44-App-Id headers).
-// Seeded from demoData.js and DEFAULT_STORE_SETTINGS.
+// Self-contained in-memory store for running FRESH without an external DB
+// (e.g. local preview or environments without DATABASE_URL).
+// Completely independent of any external SaaS or previous agent database.
 
-import { PRODUCTS, CATEGORIES, DEMO_ORDERS, PROMO_IMAGE } from "@/lib/demoData";
+import { PRODUCTS, CATEGORIES, PROMO_IMAGE } from "@/lib/demoData";
 import { DEFAULT_STORE_SETTINGS } from "@/lib/adminValidation";
 
 const store = {
@@ -44,12 +44,7 @@ const store = {
       updated_date: "2026-10-01T08:00:00.000Z",
     },
   ],
-  Order: DEMO_ORDERS.map((o) => ({
-    ...o,
-    code: o.id,
-    created_date: `${o.date}T10:00:00.000Z`,
-    updated_date: `${o.date}T10:00:00.000Z`,
-  })),
+  Order: [],
   StockMovement: [],
 };
 
@@ -91,14 +86,15 @@ function sortItems(items, sort) {
     if (va === vb) return 0;
     if (va == null) return 1;
     if (vb == null) return -1;
-    const cmp = typeof va === "number" && typeof vb === "number"
-      ? va - vb
-      : String(va).localeCompare(String(vb));
+    const cmp =
+      typeof va === "number" && typeof vb === "number"
+        ? va - vb
+        : String(va).localeCompare(String(vb));
     return desc ? -cmp : cmp;
   });
 }
 
-function createEntityRepo(name) {
+function createCollectionRepo(name) {
   const getList = () => {
     if (!store[name]) store[name] = [];
     return store[name];
@@ -183,7 +179,10 @@ function createEntityRepo(name) {
       if (!groupBy) {
         const row = { count: list.length };
         for (const field of sum) {
-          row[`sum_${field}`] = list.reduce((acc, item) => acc + (Number(item?.[field]) || 0), 0);
+          row[`sum_${field}`] = list.reduce(
+            (acc, item) => acc + (Number(item?.[field]) || 0),
+            0,
+          );
         }
         return { rows: [row] };
       }
@@ -206,26 +205,13 @@ function createEntityRepo(name) {
   };
 }
 
-const entitiesProxy = new Proxy(
+export const localEntities = new Proxy(
   {},
   {
     get(target, prop) {
       if (typeof prop !== "string") return undefined;
-      if (!target[prop]) target[prop] = createEntityRepo(prop);
+      if (!target[prop]) target[prop] = createCollectionRepo(prop);
       return target[prop];
     },
-  }
+  },
 );
-
-export function getLocalMockBase44(_request) {
-  const client = {
-    entities: entitiesProxy,
-    auth: {
-      async me() {
-        throw Object.assign(new Error("Unauthorized"), { status: 401 });
-      },
-    },
-  };
-  client.asServiceRole = client;
-  return client;
-}

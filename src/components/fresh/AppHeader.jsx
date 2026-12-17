@@ -23,9 +23,9 @@ export function AppHeader() {
   const [menuOpen, setMenuOpen] = useState(false);
 
   return (
-    <header className="sticky top-0 z-header border-b border-border/80 bg-background/85 backdrop-blur-md supports-[backdrop-filter]:bg-background/75">
-      <div className="mx-auto w-full max-w-wide px-4 md:px-6">
-        <div className="flex h-16 items-center gap-4 md:gap-8">
+    <header className="sticky top-0 z-header border-b border-border/80 bg-background/85 pt-[env(safe-area-inset-top)] backdrop-blur-md supports-[backdrop-filter]:bg-background/75">
+      <div className="mx-auto w-full max-w-wide px-3 sm:px-4 md:px-6">
+        <div className="flex h-16 items-center gap-2 sm:gap-4 md:gap-8">
           <Link
             to="/"
             className="group flex shrink-0 items-center rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-action"
@@ -60,7 +60,7 @@ export function AppHeader() {
             <HeaderSearch />
           </div>
 
-          <div className="ms-auto flex items-center gap-1 md:ms-0">
+          <div className="ms-auto flex items-center gap-0.5 sm:gap-1 md:ms-0">
             <Link to="/notifications" aria-label="الإشعارات" className={iconButton}>
               <Bell size={20} aria-hidden="true" />
             </Link>

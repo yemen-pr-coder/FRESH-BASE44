@@ -20,7 +20,7 @@ const LEGAL_LINKS = [
 
 export function AppFooter() {
   return (
-    <footer className="mt-12 border-t border-border bg-brand text-brand-foreground pb-28 pt-12 md:pb-12">
+    <footer className="mt-12 border-t border-border bg-brand text-brand-foreground pb-[calc(7rem+env(safe-area-inset-bottom))] pt-12 md:pb-12">
       <div className="mx-auto w-full max-w-wide px-4 md:px-6">
         <div className="grid gap-8 md:grid-cols-2 lg:grid-cols-4">
           <div className="space-y-3.5">

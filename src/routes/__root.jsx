@@ -26,7 +26,7 @@ export const Route = createRootRoute({
   head: () => ({
     meta: [
       { charSet: "utf-8" },
-      { name: "viewport", content: "width=device-width, initial-scale=1" },
+      { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
       { title: SITE_DEFAULT_TITLE },
       { name: "description", content: SITE_DEFAULT_DESCRIPTION },
       { property: "og:site_name", content: SITE_NAME },

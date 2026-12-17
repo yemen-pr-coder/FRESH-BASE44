@@ -14,5 +14,5 @@
     "types": ["node"]
   },
   "include": ["src/**/*.ts", "drizzle.config.ts"],
-  "exclude": ["node_modules", "dist", ".wrangler", ".tanstack"]
+  "exclude": ["node_modules", "dist", ".vercel", ".nitro", ".output", ".wrangler", ".tanstack"]
 }

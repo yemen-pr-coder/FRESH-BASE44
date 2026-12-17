@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft, ShieldCheck, Snowflake, Sprout, Truck } from "lucide-react";
-import heroHarvestImg from "@/assets/images/hero_orchard_harvest_1797466096872.jpg";
+import { useCardTilt } from "@/lib/useCardTilt";
+import heroHarvestImg from "@/assets/images/hero_orchard_harvest_1797466096872.webp";
 
 const TRUST = [
   { icon: Sprout, title: "طازج من المزرعة", sub: "فرز وانتقاء يومي" },
@@ -10,6 +11,8 @@ const TRUST = [
 ];
 
 export function HomeHero() {
+  const { ref, onPointerMove, onPointerLeave } = useCardTilt(3);
+
   return (
     <section
       className="fresh-hero -mx-4 rounded-none md:mx-0 md:rounded-2xl"
@@ -17,7 +20,7 @@ export function HomeHero() {
     >
       <div aria-hidden="true" className="fresh-hero-mesh" />
 
-      <div className="relative z-10 grid items-stretch gap-6 px-5 pb-6 pt-8 md:px-10 md:pt-10 lg:grid-cols-[1.08fr_0.92fr] lg:gap-10 lg:pb-8 lg:pt-11">
+      <div className="relative z-10 grid items-stretch gap-5 px-4 pb-6 pt-6 sm:px-6 md:gap-6 md:px-10 md:pt-10 lg:grid-cols-[1.08fr_0.92fr] lg:gap-10 lg:pb-8 lg:pt-11">
         {/* Editorial copy & primary action */}
         <div className="flex flex-col justify-center text-start">
           <p className="text-xs font-semibold tracking-wide text-accent">
@@ -52,8 +55,14 @@ export function HomeHero() {
           </div>
         </div>
 
-        {/* Studio photography stage */}
-        <div className="group relative min-h-[220px] overflow-hidden rounded-xl border border-brand-foreground/15 bg-black/25 shadow-lg lg:min-h-[310px]">
+        {/* Studio photography stage with subtle 3D depth */}
+        <div className="fresh-card-stage">
+          <div
+            ref={ref}
+            onPointerMove={onPointerMove}
+            onPointerLeave={onPointerLeave}
+            className="fresh-card-3d group relative h-full min-h-[220px] overflow-hidden rounded-xl border border-brand-foreground/15 bg-black/25 shadow-lg lg:min-h-[310px]"
+          >
           <img
             src={heroHarvestImg}
             alt="تشكيلة فواكه وخضروات FRESH الطازجة: برتقال، تفاح أخضر، رمان، تين وأوراق نعناع"
@@ -76,6 +85,7 @@ export function HomeHero() {
               2°–6°C
             </span>
           </div>
+        </div>
         </div>
       </div>
 

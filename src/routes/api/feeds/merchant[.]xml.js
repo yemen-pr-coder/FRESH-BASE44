@@ -1,18 +1,15 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { escapeXml, SITE_NAME } from "@/lib/seo";
+import { listActiveProducts } from "@/lib/storeRepo";
 
 export const Route = createFileRoute("/api/feeds/merchant.xml")({
   server: {
     handlers: {
-      GET: async ({ request, context }) => {
+      GET: async ({ request }) => {
         const origin = new URL(request.url).origin;
-        const base44 = context.getBase44();
-        const productsPage = await base44.entities.Product.filter(
-          { active: true },
-          { sort: "name", limit: 1000 },
-        );
+        const products = await listActiveProducts();
 
-        const itemsXml = (productsPage.items || []).map((p) => {
+        const itemsXml = (products || []).map((p) => {
           const link = `${origin}/product/${encodeURIComponent(p.id)}`;
           const imageLink = p.image
             ? p.image.startsWith("http")

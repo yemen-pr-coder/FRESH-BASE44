@@ -14,6 +14,9 @@ node_modules
 # .wrangler/deploy redirect the Base44 publish reads; every build regenerates
 # all of them.
 dist
+.nitro
+.output
+.vercel
 .wrangler
 .tanstack
 .dev.vars*

@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { escapeXml } from "@/lib/seo";
+import { listActiveCategories, listActiveProducts } from "@/lib/storeRepo";
 
 const STATIC_PATHS = [
   { path: "/", changefreq: "daily", priority: "1.0" },
@@ -18,13 +19,12 @@ const STATIC_PATHS = [
 export const Route = createFileRoute("/sitemap.xml")({
   server: {
     handlers: {
-      GET: async ({ request, context }) => {
+      GET: async ({ request }) => {
         const origin = new URL(request.url).origin;
-        const base44 = context.getBase44();
 
-        const [categoriesPage, productsPage] = await Promise.all([
-          base44.entities.Category.filter({ active: true }, { sort: "sortOrder", limit: 200 }),
-          base44.entities.Product.filter({ active: true }, { sort: "name", limit: 1000 }),
+        const [categories, products] = await Promise.all([
+          listActiveCategories(),
+          listActiveProducts(),
         ]);
 
         const nowIso = new Date().toISOString().slice(0, 10);
@@ -39,7 +39,7 @@ export const Route = createFileRoute("/sitemap.xml")({
           });
         }
 
-        for (const cat of categoriesPage.items || []) {
+        for (const cat of categories || []) {
           const slug = cat.slug || cat.id;
           if (!slug) continue;
           urls.push({
@@ -50,7 +50,7 @@ export const Route = createFileRoute("/sitemap.xml")({
           });
         }
 
-        for (const prod of productsPage.items || []) {
+        for (const prod of products || []) {
           if (!prod.id) continue;
           urls.push({
             loc: `${origin}/product/${encodeURIComponent(prod.id)}`,

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, Outlet, useLocation } from "@tanstack/react-router";
-import { Leaf, LayoutDashboard, Package, Tags, ClipboardList, Megaphone, Boxes, Store, Menu, X, LogOut, Settings } from "lucide-react";
+import { LayoutDashboard, Package, Tags, ClipboardList, Megaphone, Boxes, Store, Menu, X, LogOut, Settings } from "lucide-react";
+import { BrandLogo } from "@/components/fresh/BrandLogo";
 import { useAuth } from "@/lib/AuthContext";
 import { cn } from "@/lib/utils";
 
@@ -42,13 +43,11 @@ function NavLinks({ onNavigate }) {
 
 function Brand() {
   return (
-    <div className="flex items-center gap-2 px-5 h-16 border-b border-border">
-      <div className="w-9 h-9 rounded-xl bg-brand grid place-items-center">
-        <Leaf className="text-accent" size={20} />
-      </div>
+    <div className="flex items-center gap-2.5 px-5 h-16 border-b border-border">
+      <BrandLogo size={36} />
       <div className="leading-tight">
-        <p className="font-extrabold">FRESH</p>
-        <p className="text-[10px] text-muted-foreground">لوحة الإدارة</p>
+        <p className="font-heading font-extrabold text-primary">FRESH</p>
+        <p className="text-[11px] text-muted-foreground">لوحة الإدارة</p>
       </div>
     </div>
   );
@@ -89,10 +88,8 @@ export function AdminLayout() {
       {/* Mobile top bar */}
       <header className="md:hidden sticky top-0 z-header bg-card border-b border-border flex items-center justify-between h-14 px-4">
         <div className="flex items-center gap-2">
-          <div className="w-8 h-8 rounded-lg bg-brand grid place-items-center">
-            <Leaf className="text-accent" size={16} />
-          </div>
-          <span className="font-extrabold">FRESH إدارة</span>
+          <BrandLogo size={30} />
+          <span className="font-heading font-extrabold text-primary">FRESH إدارة</span>
         </div>
         <button
           type="button"

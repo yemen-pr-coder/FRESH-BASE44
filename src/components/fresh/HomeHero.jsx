@@ -1,63 +1,98 @@
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, Sprout, Truck, ShieldCheck } from "lucide-react";
+import { ArrowLeft, ShieldCheck, Snowflake, Sprout, Truck } from "lucide-react";
+import heroHarvestImg from "@/assets/images/hero_orchard_harvest_1797466096872.jpg";
 
 const TRUST = [
-  { icon: Sprout, title: "طازج من المزرعة", sub: "يُختار يومياً" },
-  { icon: Truck, title: "توصيل إلى بابك", sub: "داخل الرياض" },
-  { icon: ShieldCheck, title: "دفع عند الاستلام", sub: "أو بالبطاقة" },
+  { icon: Sprout, title: "طازج من المزرعة", sub: "فرز وانتقاء يومي" },
+  { icon: Snowflake, title: "سلسلة تبريد مستمرة", sub: "حفظ بين 2° و6°م" },
+  { icon: Truck, title: "توصيل مبرد لبابك", sub: "فترات صباحية ومسائية" },
+  { icon: ShieldCheck, title: "دفع مرن وآمن", sub: "نقداً أو شبكة عند الاستلام" },
 ];
 
-// Storefront hero. The gradient and the concentric ripple floor are pure CSS
-// (tokens only), so the section costs no image bytes and never shifts layout.
 export function HomeHero() {
   return (
     <section
       className="fresh-hero -mx-4 rounded-none md:mx-0 md:rounded-2xl"
       aria-label="مرحباً بك في FRESH"
     >
-      <div aria-hidden="true" className="fresh-hero-rings" />
+      <div aria-hidden="true" className="fresh-hero-mesh" />
 
-      <div className="relative z-10 flex flex-col items-center gap-4 px-5 pb-7 pt-10 text-center md:gap-5 md:px-10 md:pb-10 md:pt-16">
-        <span className="inline-flex items-center gap-2 rounded-pill border border-primary/15 bg-background/70 px-3 py-1 text-2xs font-semibold text-primary backdrop-blur">
-          <span className="h-1.5 w-1.5 rounded-full bg-action" aria-hidden="true" />
-          فواكه وخضروات وورقيات طازجة
-        </span>
+      <div className="relative z-10 grid items-stretch gap-6 px-5 pb-6 pt-8 md:px-10 md:pt-10 lg:grid-cols-[1.08fr_0.92fr] lg:gap-10 lg:pb-8 lg:pt-11">
+        {/* Editorial copy & primary action */}
+        <div className="flex flex-col justify-center text-start">
+          <p className="text-xs font-semibold tracking-wide text-accent">
+            حصاد يومي مختار · التوصيل المبرد في الرياض
+          </p>
 
-        <h1 className="max-w-3xl font-heading text-3xl font-extrabold leading-[1.18] tracking-tight text-primary md:text-5xl">
-          طازج من المزرعة
-          <br className="hidden md:block" /> إلى باب منزلك
-        </h1>
+          <h1 className="text-balance mt-3 font-heading text-3xl font-extrabold leading-[1.18] text-brand-foreground md:text-[2.65rem] lg:text-[3rem]">
+            نضارة المزرعة المختارة
+            <br />
+            <span className="text-[#8BE4B4]">مباشرة إلى مائدتك</span>
+          </h1>
 
-        <p className="max-w-xl text-sm leading-relaxed text-primary/80 md:text-base">
-          منتجات مختارة بعناية، بوحدات قياس واضحة وأسعار معلنة، تُوصّل إليك في الرياض.
-        </p>
+          <p className="mt-4 max-w-xl text-sm leading-relaxed text-brand-foreground/85 md:text-base">
+            فواكه وخضروات وورقيات طازجة تُقطف وتُفرز يومياً بعناية، بوحدات قياس دقيقة
+            وأسعار شفافة بالريال السعودي دون وسطاء.
+          </p>
 
-        <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
-          <Link
-            to="/categories"
-            className="inline-flex h-11 items-center justify-center gap-2 rounded-pill bg-brand px-6 text-sm font-bold text-brand-foreground shadow-sm transition-colors duration-fast hover:bg-primary-hover active:bg-primary-active focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-action"
-          >
-            تسوّق الآن
-            <ArrowLeft size={16} aria-hidden="true" />
-          </Link>
-          <Link
-            to="/search"
-            className="inline-flex h-11 items-center justify-center rounded-pill border border-brand/30 px-6 text-sm font-bold text-primary transition-colors duration-fast hover:bg-brand hover:text-brand-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-action"
-          >
-            ابحث عن منتج
-          </Link>
+          <div className="mt-6 flex flex-wrap items-center gap-3">
+            <Link
+              to="/categories"
+              className="fresh-btn-sheen inline-flex h-12 items-center justify-center gap-2 whitespace-nowrap rounded-pill bg-accent px-7 text-sm font-extrabold text-accent-foreground shadow-md transition-all duration-base ease-standard hover:bg-accent-hover active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            >
+              تسوّق الطازج الآن
+              <ArrowLeft size={17} aria-hidden="true" />
+            </Link>
+            <Link
+              to="/search"
+              className="inline-flex h-12 items-center justify-center whitespace-nowrap rounded-pill border border-brand-foreground/30 bg-brand-foreground/10 px-6 text-sm font-bold text-brand-foreground backdrop-blur-sm transition-all duration-base ease-standard hover:border-brand-foreground/55 hover:bg-brand-foreground/20 active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-foreground"
+            >
+              ابحث عن منتج
+            </Link>
+          </div>
+        </div>
+
+        {/* Studio photography stage */}
+        <div className="group relative min-h-[220px] overflow-hidden rounded-xl border border-brand-foreground/15 bg-black/25 shadow-lg lg:min-h-[310px]">
+          <img
+            src={heroHarvestImg}
+            alt="تشكيلة فواكه وخضروات FRESH الطازجة: برتقال، تفاح أخضر، رمان، تين وأوراق نعناع"
+            loading="eager"
+            decoding="async"
+            fetchPriority="high"
+            referrerPolicy="no-referrer"
+            className="h-full w-full object-cover transition-transform duration-slow ease-standard group-hover:scale-[1.03]"
+          />
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-transparent"
+          />
+          <div className="fresh-float absolute inset-x-3 bottom-3 flex items-center justify-between gap-3 rounded-lg border border-white/15 bg-black/45 px-3.5 py-2.5 text-white backdrop-blur-md">
+            <div>
+              <p className="text-xs font-bold">ضمان الجودة خلال 6 ساعات</p>
+              <p className="text-2xs text-white/75">استبدال فوري إذا لم يصلك بالدرجة المثالية</p>
+            </div>
+            <span className="shrink-0 text-xs font-extrabold text-accent tabular-nums">
+              2°–6°C
+            </span>
+          </div>
         </div>
       </div>
 
-      <div className="relative z-10 grid grid-cols-3 gap-2 border-t border-brand-foreground/15 px-5 py-4 text-brand-foreground md:px-10 md:py-5">
+      {/* Full-width 4-pillar trust strip */}
+      <div className="relative z-10 grid grid-cols-2 gap-3 border-t border-brand-foreground/15 bg-black/15 px-5 py-4 text-brand-foreground md:grid-cols-4 md:px-10">
         {TRUST.map((item) => {
           const Icon = item.icon;
           return (
-            <div key={item.title} className="flex items-center justify-center gap-2 text-center">
-              <Icon size={18} className="shrink-0 opacity-90" aria-hidden="true" />
-              <div className="text-start">
-                <p className="text-2xs font-bold leading-tight md:text-xs">{item.title}</p>
-                <p className="text-2xs leading-tight opacity-70">{item.sub}</p>
+            <div key={item.title} className="flex items-center gap-2.5">
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-brand-foreground/10 text-accent">
+                <Icon size={17} aria-hidden="true" />
+              </span>
+              <div className="min-w-0 text-start">
+                <p className="truncate text-xs font-bold leading-tight">{item.title}</p>
+                <p className="truncate text-2xs leading-tight text-brand-foreground/75">
+                  {item.sub}
+                </p>
               </div>
             </div>
           );

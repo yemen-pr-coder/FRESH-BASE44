@@ -7,9 +7,9 @@ import {
   Bell,
   Settings,
   User,
-  Leaf,
   ChevronLeft,
 } from "lucide-react";
+import { BrandLogo } from "@/components/fresh/BrandLogo";
 import {
   Sheet,
   SheetContent,
@@ -33,13 +33,8 @@ export function MobileMenu({ open, onOpenChange }) {
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent side="right" className="w-[86vw] max-w-xs p-0">
         <SheetHeader className="border-b border-border p-4">
-          <SheetTitle className="flex items-center gap-2 text-start">
-            <span className="grid h-9 w-9 place-items-center rounded-lg bg-brand text-brand-foreground">
-              <Leaf size={18} aria-hidden="true" />
-            </span>
-            <span className="font-heading text-base font-extrabold tracking-tight text-primary">
-              FRESH
-            </span>
+          <SheetTitle className="flex items-center text-start">
+            <BrandLogo size={34} showWordmark />
           </SheetTitle>
         </SheetHeader>
 

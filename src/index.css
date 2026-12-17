@@ -4,7 +4,7 @@
  * with preconnect + display=swap, so the font request does not chain behind this
  * stylesheet. Font families are consumed here through the --font-* tokens.
  *
- * Every color is an HSL channel triplet ("162 54% 19%") consumed as
+ * Every color is an HSL channel triplet ("158 66% 15%") consumed as
  * hsl(var(--token)). Never put an RGB tuple in an HSL token.
  */
 
@@ -14,135 +14,133 @@
 
 @layer base {
   :root {
-    /* ================= BRAND PALETTE (single source) =================
-       Forest Green  #174C3C → 162 54% 19%
-       Fresh Green   #3D8B63 → 149 39% 39%
-       Soft Sage     #DCE9DF → 134 23% 89%
-       Warm Ivory    #F8F7F1 →  51 33% 96%
-       Pure White    #FFFFFF →   0  0% 100%
-       Charcoal      #202923 → 140 12% 14%
-       ============================================================== */
+    /* ================= BRAND PALETTE (Botanical Emerald + Sun Citrus) =================
+       Deep Canopy Emerald  #0D3F2E → 158 66% 15%
+       Fresh Leaf Green     #288F5A → 148 56% 36%
+       Botanical Mint Tint  #DFEFE5 → 142 32% 91%
+       Crisp Alabaster      #F8FBF9 → 140 28% 98%
+       Sun-Ripened Citrus   #F58A17 →  31 92% 52%
+       Obsidian Leaf        #15221C → 152 24% 11%
+       ================================================================================== */
 
     /* ---------- Light theme ---------- */
-    --background: 51 33% 96%;
-    --foreground: 140 12% 14%;
+    --background: 140 28% 98%;
+    --foreground: 152 24% 11%;
 
     --card: 0 0% 100%;
-    --card-foreground: 140 12% 14%;
+    --card-foreground: 152 24% 11%;
     --popover: 0 0% 100%;
-    --popover-foreground: 140 12% 14%;
+    --popover-foreground: 152 24% 11%;
 
-    /* Brand surface (storefront header, admin brand block) */
-    --brand: 162 54% 19%;
+    /* Brand surface (hero, promo, emblem crest) */
+    --brand: 158 66% 15%;
     --brand-foreground: 0 0% 100%;
 
     /* Interaction / emphasis */
-    --primary: 162 54% 19%;
-    --primary-hover: 162 56% 15%;
-    --primary-active: 162 58% 11%;
+    --primary: 158 64% 17%;
+    --primary-hover: 158 66% 13%;
+    --primary-active: 158 68% 10%;
     --primary-foreground: 0 0% 100%;
 
-    /* Primary call to action (add to cart, confirm) */
-    --action: 149 39% 33%;
-    --action-hover: 149 41% 27%;
-    --action-active: 149 43% 22%;
+    /* Primary call to action (add to cart, checkout) */
+    --action: 148 56% 35%;
+    --action-hover: 148 58% 29%;
+    --action-active: 148 60% 24%;
     --action-foreground: 0 0% 100%;
 
-    --secondary: 134 23% 89%;
-    --secondary-foreground: 162 40% 16%;
+    --secondary: 142 32% 91%;
+    --secondary-foreground: 158 52% 16%;
 
-    --muted: 134 18% 93%;
-    --muted-foreground: 150 8% 38%;
+    --muted: 142 20% 94%;
+    --muted-foreground: 154 12% 38%;
 
-    /* Warm harvest accent — highlights, badges, favourites */
-    --accent: 36 72% 50%;
-    --accent-hover: 36 74% 44%;
-    --accent-foreground: 150 45% 10%;
+    /* Warm citrus amber — highlights, badges, favourites */
+    --accent: 31 92% 52%;
+    --accent-hover: 31 94% 46%;
+    --accent-foreground: 156 50% 9%;
 
-    /* ---------- State colors (never reuse green for all) ---------- */
-    --success: 149 45% 30%;
-    --success-soft: 149 40% 92%;
+    /* ---------- State colors (independent hues for color-blind safety) ---------- */
+    --success: 148 56% 32%;
+    --success-soft: 148 45% 92%;
     --success-foreground: 0 0% 100%;
 
-    --warning: 32 78% 44%;
-    --warning-soft: 38 85% 92%;
-    --warning-foreground: 30 45% 12%;
+    --warning: 32 86% 45%;
+    --warning-soft: 36 90% 92%;
+    --warning-foreground: 30 48% 12%;
 
-    --info: 205 65% 38%;
-    --info-soft: 205 70% 93%;
+    --info: 204 72% 40%;
+    --info-soft: 204 75% 93%;
     --info-foreground: 0 0% 100%;
 
-    --destructive: 0 62% 45%;
-    --destructive-soft: 0 70% 95%;
+    --destructive: 0 68% 46%;
+    --destructive-soft: 0 75% 95%;
     --destructive-foreground: 0 0% 100%;
 
     /* ---------- Data visualization ---------- */
-    --chart-1: 162 54% 25%;
-    --chart-2: 149 39% 39%;
-    --chart-3: 36 72% 50%;
-    --chart-4: 205 65% 45%;
-    --chart-5: 134 23% 58%;
+    --chart-1: 158 64% 24%;
+    --chart-2: 148 56% 38%;
+    --chart-3: 31 92% 52%;
+    --chart-4: 204 72% 46%;
+    --chart-5: 142 32% 58%;
 
     /* ---------- Borders & focus ---------- */
-    --border: 134 14% 86%;
-    --input: 134 14% 84%;
-    --ring: 149 39% 33%;
-    --focus-ring: 149 39% 33%;
+    --border: 144 18% 87%;
+    --input: 144 18% 84%;
+    --ring: 148 56% 35%;
+    --focus-ring: 148 56% 35%;
 
     /* ================= DARK PALETTE (single source) ================= */
-    --d-background: 160 24% 7%;
-    --d-foreground: 60 15% 93%;
-    --d-card: 160 20% 10%;
-    --d-card-foreground: 60 15% 93%;
-    --d-popover: 160 20% 10%;
-    --d-popover-foreground: 60 15% 93%;
-    --d-brand: 162 44% 12%;
-    --d-brand-foreground: 60 20% 95%;
-    --d-primary: 149 45% 52%;
-    --d-primary-hover: 149 45% 58%;
-    --d-primary-active: 149 45% 46%;
-    --d-primary-foreground: 160 30% 8%;
-    --d-action: 149 45% 48%;
-    --d-action-hover: 149 45% 54%;
-    --d-action-active: 149 45% 42%;
-    --d-action-foreground: 160 30% 8%;
-    --d-secondary: 160 16% 16%;
-    --d-secondary-foreground: 60 15% 93%;
-    --d-muted: 160 16% 14%;
-    --d-muted-foreground: 60 8% 66%;
-    --d-accent: 36 70% 55%;
-    --d-accent-hover: 36 72% 60%;
-    --d-accent-foreground: 160 40% 8%;
-    --d-success: 149 45% 55%;
-    --d-success-soft: 149 30% 16%;
-    --d-success-foreground: 160 30% 8%;
-    --d-warning: 36 75% 58%;
-    --d-warning-soft: 36 35% 17%;
-    --d-warning-foreground: 160 30% 8%;
-    --d-info: 205 70% 62%;
-    --d-info-soft: 205 35% 18%;
-    --d-info-foreground: 205 40% 8%;
-    --d-destructive: 0 65% 58%;
-    --d-destructive-soft: 0 30% 18%;
+    --d-background: 158 28% 6%;
+    --d-foreground: 120 18% 94%;
+    --d-card: 158 22% 10%;
+    --d-card-foreground: 120 18% 94%;
+    --d-popover: 158 22% 10%;
+    --d-popover-foreground: 120 18% 94%;
+    --d-brand: 158 56% 11%;
+    --d-brand-foreground: 120 20% 96%;
+    --d-primary: 149 58% 54%;
+    --d-primary-hover: 149 60% 60%;
+    --d-primary-active: 149 58% 46%;
+    --d-primary-foreground: 158 34% 8%;
+    --d-action: 148 54% 46%;
+    --d-action-hover: 148 56% 52%;
+    --d-action-active: 148 54% 40%;
+    --d-action-foreground: 158 34% 8%;
+    --d-secondary: 158 18% 16%;
+    --d-secondary-foreground: 120 16% 93%;
+    --d-muted: 158 18% 14%;
+    --d-muted-foreground: 140 10% 68%;
+    --d-accent: 33 88% 56%;
+    --d-accent-hover: 33 90% 62%;
+    --d-accent-foreground: 158 45% 8%;
+    --d-success: 148 54% 54%;
+    --d-success-soft: 148 34% 16%;
+    --d-success-foreground: 158 34% 8%;
+    --d-warning: 36 82% 58%;
+    --d-warning-soft: 36 38% 17%;
+    --d-warning-foreground: 158 34% 8%;
+    --d-info: 204 74% 62%;
+    --d-info-soft: 204 38% 18%;
+    --d-info-foreground: 204 42% 8%;
+    --d-destructive: 0 70% 58%;
+    --d-destructive-soft: 0 34% 18%;
     --d-destructive-foreground: 0 0% 100%;
-    --d-chart-1: 149 45% 55%;
-    --d-chart-2: 162 40% 45%;
-    --d-chart-3: 36 72% 58%;
-    --d-chart-4: 205 70% 62%;
-    --d-chart-5: 134 30% 68%;
-    --d-border: 160 14% 20%;
-    --d-input: 160 14% 24%;
-    --d-ring: 149 45% 52%;
-    --d-focus-ring: 149 45% 52%;
+    --d-chart-1: 149 54% 55%;
+    --d-chart-2: 158 44% 45%;
+    --d-chart-3: 33 88% 58%;
+    --d-chart-4: 204 74% 62%;
+    --d-chart-5: 142 34% 68%;
+    --d-border: 158 16% 20%;
+    --d-input: 158 16% 24%;
+    --d-ring: 149 58% 54%;
+    --d-focus-ring: 149 58% 54%;
 
-    /* ================= TYPOGRAPHY =================
-       Latin resolves through Inter first; Arabic glyphs fall through to IBM Plex
-       Sans Arabic, which also covers Arabic-Indic digits and Arabic punctuation. */
-    --font-body: "Inter", "IBM Plex Sans Arabic", ui-sans-serif, system-ui,
+    /* ================= TYPOGRAPHY ================= */
+    --font-body: "Plus Jakarta Sans", "Cairo", ui-sans-serif, system-ui,
       -apple-system, "Segoe UI", sans-serif;
-    --font-heading: "Inter", "IBM Plex Sans Arabic", ui-sans-serif, system-ui,
+    --font-heading: "Plus Jakarta Sans", "Cairo", ui-sans-serif, system-ui,
       -apple-system, "Segoe UI", sans-serif;
-    --font-display: "Inter", "IBM Plex Sans Arabic", ui-sans-serif, system-ui,
+    --font-display: "Plus Jakarta Sans", "Cairo", ui-sans-serif, system-ui,
       -apple-system, "Segoe UI", sans-serif;
     --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
@@ -160,12 +158,13 @@
     --space-section: 1.5rem;
     --space-page: 1.25rem;
 
-    /* ================= SHADOWS (few, soft, premium) ================= */
-    --shadow-xs: 0 1px 2px 0 hsl(160 30% 10% / 0.04);
-    --shadow-sm: 0 1px 3px 0 hsl(160 30% 10% / 0.06),
-      0 1px 2px -1px hsl(160 30% 10% / 0.04);
-    --shadow-md: 0 4px 12px -2px hsl(160 30% 10% / 0.08);
-    --shadow-lg: 0 12px 32px -8px hsl(160 30% 10% / 0.14);
+    /* ================= SHADOWS (layered botanical depth) ================= */
+    --shadow-xs: 0 1px 2px 0 hsl(158 40% 10% / 0.04);
+    --shadow-sm: 0 2px 6px -1px hsl(158 40% 10% / 0.06),
+      0 1px 2px -1px hsl(158 40% 10% / 0.04);
+    --shadow-md: 0 10px 24px -6px hsl(158 40% 10% / 0.1),
+      0 4px 10px -4px hsl(158 40% 10% / 0.05);
+    --shadow-lg: 0 20px 44px -12px hsl(158 45% 8% / 0.22);
     --shadow-focus: 0 0 0 3px hsl(var(--focus-ring) / 0.35);
 
     /* ================= CONTAINERS ================= */
@@ -186,22 +185,19 @@
     --duration-fast: 120ms;
     --duration-base: 180ms;
     --duration-slow: 280ms;
-    --ease-standard: cubic-bezier(0.2, 0.8, 0.2, 1);
+    --ease-standard: cubic-bezier(0.16, 1, 0.3, 1);
 
     /* Legacy sidebar tokens kept in sync with the palette above. */
-    --sidebar-background: 51 33% 96%;
-    --sidebar-foreground: 140 12% 14%;
-    --sidebar-primary: 162 54% 19%;
+    --sidebar-background: 140 28% 98%;
+    --sidebar-foreground: 152 24% 11%;
+    --sidebar-primary: 158 66% 15%;
     --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 134 23% 89%;
-    --sidebar-accent-foreground: 162 40% 16%;
-    --sidebar-border: 134 14% 86%;
-    --sidebar-ring: 149 39% 33%;
+    --sidebar-accent: 142 32% 91%;
+    --sidebar-accent-foreground: 158 52% 16%;
+    --sidebar-border: 144 18% 87%;
+    --sidebar-ring: 148 56% 35%;
   }
 
-  /* Dark theme. next-themes toggles `.dark` on <html> for both the explicit
-     "dark" mode and "system" when the OS prefers dark. Values live in --d-*,
-     so there is exactly one place that defines each dark color. */
   .dark {
     --background: var(--d-background);
     --foreground: var(--d-foreground);
@@ -258,8 +254,6 @@
     --sidebar-ring: var(--d-ring);
   }
 
-  /* Pre-hydration / no-JS fallback: honour the OS preference before
-     next-themes has set a class, so there is no light flash. Same --d-* source. */
   @media (prefers-color-scheme: dark) {
     :root:not(.light):not(.dark) {
       --background: var(--d-background);
@@ -325,18 +319,15 @@
     text-rendering: optimizeLegibility;
   }
 
-  /* One consistent keyboard focus treatment across the whole app. */
   :focus-visible {
     outline: 2px solid hsl(var(--focus-ring));
     outline-offset: 2px;
   }
 
   ::selection {
-    background-color: hsl(var(--primary) / 0.18);
+    background-color: hsl(var(--action) / 0.22);
   }
 
-  /* Respect the OS reduced-motion preference everywhere, including the
-     CSS page transition that replaced the JS animation library. */
   @media (prefers-reduced-motion: reduce) {
     *,
     *::before,
@@ -349,12 +340,7 @@
   }
 }
 
-/* ==========================================================================
-   Storefront surface helpers (UI-2). Presentation only — every color comes
-   from the tokens above, so light/dark stay in one place.
-   ========================================================================== */
 @layer utilities {
-  /* Horizontal chip/product rails: scroll without a visible scrollbar. */
   .no-scrollbar {
     -ms-overflow-style: none;
     scrollbar-width: none;
@@ -362,11 +348,14 @@
   .no-scrollbar::-webkit-scrollbar {
     display: none;
   }
+
+  .text-balance {
+    text-wrap: balance;
+  }
 }
 
 @layer components {
-  /* Home hero: soft sage at the top, forest green at the base, with a faint
-     concentric-ripple floor built from the brand tokens (no image, no JS). */
+  /* Deep botanical emerald hero stage with ambient mint & citrus illumination */
   .fresh-hero {
     position: relative;
     isolation: isolate;
@@ -374,62 +363,95 @@
     border-radius: var(--radius-2xl);
     background:
       radial-gradient(
-        70% 52% at 50% 64%,
-        hsl(var(--background) / 0.55) 0%,
-        hsl(var(--background) / 0) 72%
+        60% 70% at 15% 15%,
+        hsl(148 56% 36% / 0.28) 0%,
+        transparent 68%
+      ),
+      radial-gradient(
+        48% 58% at 88% 85%,
+        hsl(31 92% 52% / 0.16) 0%,
+        transparent 72%
       ),
       linear-gradient(
-        180deg,
-        hsl(var(--secondary)) 0%,
-        hsl(var(--secondary) / 0.9) 34%,
-        hsl(var(--brand) / 0.55) 62%,
-        hsl(var(--brand) / 0.92) 84%,
-        hsl(var(--brand)) 100%
+        135deg,
+        hsl(158 66% 16%) 0%,
+        hsl(158 64% 12%) 55%,
+        hsl(160 60% 9%) 100%
       );
+    box-shadow: var(--shadow-lg);
   }
 
-  .fresh-hero-rings {
+  /* Subtle hairline geometric grid sheen inside hero */
+  .fresh-hero-mesh {
     position: absolute;
-    left: 50%;
-    top: 66%;
+    inset: 0;
     z-index: 0;
-    width: 155%;
-    aspect-ratio: 1;
-    transform: translate(-50%, -50%) perspective(680px) rotateX(62deg);
-    transform-origin: 50% 50%;
-    background: repeating-radial-gradient(
-      circle at 50% 50%,
-      hsl(var(--brand-foreground) / 0) 0 12px,
-      hsl(var(--brand-foreground) / 0.16) 12.5px 13.5px,
-      hsl(var(--brand-foreground) / 0) 14px 15px
+    pointer-events: none;
+    opacity: 0.16;
+    background-image:
+      linear-gradient(to right, hsl(0 0% 100% / 0.12) 1px, transparent 1px),
+      linear-gradient(to bottom, hsl(0 0% 100% / 0.12) 1px, transparent 1px);
+    background-size: 44px 44px;
+    -webkit-mask-image: radial-gradient(ellipse at 25% 30%, #000 10%, transparent 72%);
+    mask-image: radial-gradient(ellipse at 25% 30%, #000 10%, transparent 72%);
+  }
+
+  /* Shared card surface: crisp hairline border + smooth compositor-only lift */
+  .fresh-card {
+    border-radius: var(--radius-xl);
+    border: 1px solid hsl(var(--border) / 0.85);
+    background-color: hsl(var(--card));
+    box-shadow: var(--shadow-xs);
+    transition:
+      transform var(--duration-base) var(--ease-standard),
+      box-shadow var(--duration-base) var(--ease-standard),
+      border-color var(--duration-base) ease;
+  }
+
+  .fresh-card-interactive:hover {
+    transform: translateY(-2px);
+    border-color: hsl(var(--action) / 0.4);
+    box-shadow: var(--shadow-md);
+  }
+
+  /* Tactile shimmer sweep on primary hero CTA */
+  .fresh-btn-sheen {
+    position: relative;
+    overflow: hidden;
+  }
+
+  .fresh-btn-sheen::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    transform: translateX(-120%) skewX(-18deg);
+    background: linear-gradient(
+      90deg,
+      transparent 0%,
+      hsl(0 0% 100% / 0.28) 50%,
+      transparent 100%
     );
-    -webkit-mask-image: radial-gradient(closest-side, #000 52%, transparent 100%);
-    mask-image: radial-gradient(closest-side, #000 52%, transparent 100%);
+    transition: transform 520ms var(--ease-standard);
+  }
+
+  .fresh-btn-sheen:hover::after {
+    transform: translateX(120%) skewX(-18deg);
   }
 
   @media (prefers-reduced-motion: no-preference) {
-    .fresh-hero-rings {
-      animation: fresh-breathe 9s ease-in-out infinite;
+    .fresh-float {
+      animation: fresh-float-subtle 6s ease-in-out infinite;
     }
   }
 
-  @keyframes fresh-breathe {
+  @keyframes fresh-float-subtle {
     0%,
     100% {
-      transform: translate(-50%, -50%) perspective(680px) rotateX(62deg) scale(1);
-      opacity: 0.85;
+      transform: translateY(0px);
     }
     50% {
-      transform: translate(-50%, -50%) perspective(680px) rotateX(62deg) scale(1.04);
-      opacity: 1;
+      transform: translateY(-4px);
     }
-  }
-
-  /* Shared card surface for the storefront: hairline border, soft depth. */
-  .fresh-card {
-    border-radius: var(--radius-xl);
-    border: 1px solid hsl(var(--border) / 0.7);
-    background-color: hsl(var(--card));
-    box-shadow: var(--shadow-xs);
   }
 }

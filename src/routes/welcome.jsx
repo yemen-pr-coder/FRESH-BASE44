@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Leaf, Truck, ShieldCheck } from "lucide-react";
+import { BrandLogo } from "@/components/fresh/BrandLogo";
 import { AuthShell } from "@/components/fresh/AuthShell";
 
 export const Route = createFileRoute("/welcome")({
@@ -11,8 +12,8 @@ function WelcomeScreen() {
   return (
     <AuthShell>
       <div className="flex flex-col items-center text-center gap-2 pt-6">
-        <Leaf size={48} className="text-action" />
-        <h1 className="font-bold text-2xl mt-2">فواكه وخضروات طازجة إلى بابك</h1>
+        <BrandLogo size={56} />
+        <h1 className="font-heading font-bold text-2xl mt-2">فواكه وخضروات طازجة إلى بابك</h1>
         <p className="text-muted-foreground text-sm">اطلب أفضل المنتجات الطازجة من المزرعة مباشرةً.</p>
       </div>
 

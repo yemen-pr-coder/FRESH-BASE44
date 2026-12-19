@@ -8,6 +8,34 @@
       "when": 1797458528369,
       "tag": "0000_init_fresh_schema",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797546699468,
+      "tag": "0001_enable_strict_rls",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797548453695,
+      "tag": "0002_production_backend_completion",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797600000000,
+      "tag": "0003_rate_limits_table",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797650000000,
+      "tag": "0004_password_reset_tokens",
+      "breakpoints": true
     }
   ]
 }

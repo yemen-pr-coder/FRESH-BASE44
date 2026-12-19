@@ -1,3 +1,5 @@
+import { resolveMediaUrl } from "@/lib/mediaUrl";
+
 export const SITE_NAME = "FRESH";
 export const SITE_DEFAULT_TITLE = "FRESH — فواكه وخضروات طازجة يومياً في السعودية";
 export const SITE_DEFAULT_DESCRIPTION =
@@ -62,7 +64,10 @@ export function buildSeoHead({
   ];
 
   if (image) {
-    const absImage = image.startsWith("http") ? image : `${origin}${image.startsWith("/") ? "" : "/"}${image}`;
+    const resolvedImage = resolveMediaUrl(image);
+    const absImage = resolvedImage.startsWith("http")
+      ? resolvedImage
+      : `${origin}${resolvedImage.startsWith("/") ? "" : "/"}${resolvedImage}`;
     meta.push({ property: "og:image", content: absImage });
     meta.push({ name: "twitter:image", content: absImage });
   }
@@ -168,9 +173,10 @@ export function buildProductJsonLd(product, categoryName) {
   };
 
   if (product.image) {
-    ld.image = product.image.startsWith("http")
-      ? [product.image]
-      : [`${origin}${product.image.startsWith("/") ? "" : "/"}${product.image}`];
+    const resolvedImage = resolveMediaUrl(product.image);
+    ld.image = resolvedImage.startsWith("http")
+      ? [resolvedImage]
+      : [`${origin}${resolvedImage.startsWith("/") ? "" : "/"}${resolvedImage}`];
   }
 
   return ld;

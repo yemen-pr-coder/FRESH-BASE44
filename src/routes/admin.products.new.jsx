@@ -1,20 +1,14 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, lazyRouteComponent } from "@tanstack/react-router";
 import { adminListCategories } from "@/lib/server-fns";
-import { ProductForm } from "@/components/admin/ProductForm";
-import { PageHeader } from "@/components/admin/AdminUi";
+import { requirePermissionAccess } from "@/lib/adminGate";
+import { PERMISSIONS } from "@/lib/rbac";
 
 export const Route = createFileRoute("/admin/products/new")({
   head: () => ({ meta: [{ title: "FRESH — منتج جديد" }] }),
+  beforeLoad: requirePermissionAccess(PERMISSIONS.PRODUCTS_CREATE),
   loader: async () => ({ categories: await adminListCategories() }),
-  component: NewProductScreen,
+  component: lazyRouteComponent(
+    () => import("@/components/admin/screens/NewProductScreen"),
+    "NewProductScreen",
+  ),
 });
-
-function NewProductScreen() {
-  const { categories } = Route.useLoaderData();
-  return (
-    <div>
-      <PageHeader title="منتج جديد" subtitle="أضف منتجاً إلى الكتالوج" />
-      <ProductForm product={null} categories={categories} />
-    </div>
-  );
-}

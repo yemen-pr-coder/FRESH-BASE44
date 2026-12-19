@@ -1,7 +1,7 @@
 import { Lock, Mail, UserPlus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { base44 } from "@/api/base44Client";
+import { auth } from "@/api/authClient";
 import { AuthLayout } from "@/components/auth/AuthLayout";
 import { AuthError, AuthLink, GoogleButton, OrDivider, SubmitButton } from "@/components/auth/parts";
 import { Input } from "@/components/ui/input";
@@ -35,7 +35,7 @@ export function RegisterPage() {
     }
     setBusy(true);
     try {
-      await base44.auth.register({ email, password });
+      await auth.register({ email, password });
       setStep("otp");
     } catch (err) {
       setError(err.message || "Registration failed");
@@ -49,8 +49,8 @@ export function RegisterPage() {
     setError("");
     setBusy(true);
     try {
-      const result = await base44.auth.verifyOtp({ email, otpCode });
-      if (result?.access_token) base44.auth.setToken(result.access_token);
+      const result = await auth.verifyOtp({ email, otpCode });
+      if (result?.access_token) auth.setToken(result.access_token);
       window.location.href = returnTo;
     } catch (err) {
       // Verified server-side but the answer never arrived: the code is spent and
@@ -64,7 +64,7 @@ export function RegisterPage() {
   async function resend() {
     setError("");
     try {
-      await base44.auth.resendOtp(email);
+      await auth.resendOtp(email);
       toast("Code sent", { description: "Check your email for the new code." });
     } catch (err) {
       if (isAlreadyVerified(err)) setStep("already_verified");

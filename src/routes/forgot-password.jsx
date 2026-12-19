@@ -3,6 +3,11 @@ import { ForgotPasswordPage } from "@/components/auth/ForgotPasswordPage";
 
 export const Route = createFileRoute("/forgot-password")({
   ssr: false,
-  head: () => ({ meta: [{ title: "FRESH — استعادة كلمة المرور" }] }),
+  head: () => ({
+    meta: [
+      { title: "FRESH — استعادة كلمة المرور" },
+      { name: "robots", content: "noindex, nofollow" },
+    ],
+  }),
   component: ForgotPasswordPage,
 });

@@ -2,7 +2,7 @@ import { ProductCard } from "@/components/fresh/ProductCard";
 import { cn } from "@/lib/utils";
 
 // Responsive product grid: 2 columns on phones, 3 on tablets, 4 on desktop.
-export function ProductGrid({ products, className }) {
+export function ProductGrid({ products, className, eagerCount = 0 }) {
   return (
     <div
       className={cn(
@@ -10,8 +10,8 @@ export function ProductGrid({ products, className }) {
         className
       )}
     >
-      {products.map((product) => (
-        <ProductCard key={product.id} product={product} />
+      {products.map((product, idx) => (
+        <ProductCard key={product.id} product={product} eager={idx < eagerCount} />
       ))}
     </div>
   );

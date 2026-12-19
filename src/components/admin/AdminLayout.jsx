@@ -1,25 +1,29 @@
 import { useState } from "react";
 import { Link, Outlet, useLocation } from "@tanstack/react-router";
-import { LayoutDashboard, Package, Tags, ClipboardList, Megaphone, Boxes, Store, Menu, X, LogOut, Settings } from "lucide-react";
+import { LayoutDashboard, Package, Tags, ClipboardList, Megaphone, Boxes, Store, Menu, X, LogOut, Settings, ShieldCheck, Activity } from "lucide-react";
 import { BrandLogo } from "@/components/fresh/BrandLogo";
 import { useAuth } from "@/lib/AuthContext";
+import { hasPermission, PERMISSIONS, ROLE_LABELS } from "@/lib/rbac";
 import { cn } from "@/lib/utils";
 
 const NAV = [
   { to: "/admin", icon: LayoutDashboard, label: "لوحة التحكم", exact: true },
   { to: "/admin/products", icon: Package, label: "المنتجات" },
   { to: "/admin/categories", icon: Tags, label: "الفئات" },
-  { to: "/admin/orders", icon: ClipboardList, label: "الطلبات" },
+  { to: "/admin/orders", icon: ClipboardList, label: "الطلبات", permission: PERMISSIONS.ORDERS_VIEW },
   { to: "/admin/inventory", icon: Boxes, label: "المخزون" },
   { to: "/admin/promotions", icon: Megaphone, label: "العروض" },
+  { to: "/admin/users", icon: ShieldCheck, label: "الصلاحيات", permission: PERMISSIONS.USERS_MANAGE },
+  { to: "/admin/health", icon: Activity, label: "صحة النظام" },
   { to: "/settings", icon: Settings, label: "الإعدادات" },
 ];
 
-function NavLinks({ onNavigate }) {
+function NavLinks({ onNavigate, user }) {
   const { pathname } = useLocation();
+  const visibleNav = NAV.filter((item) => !item.permission || hasPermission(user, item.permission));
   return (
     <nav className="flex flex-col gap-1 p-3">
-      {NAV.map((item) => {
+      {visibleNav.map((item) => {
         const active = item.exact ? pathname === item.to : pathname.startsWith(item.to);
         const Icon = item.icon;
         return (
@@ -41,13 +45,14 @@ function NavLinks({ onNavigate }) {
   );
 }
 
-function Brand() {
+function Brand({ role }) {
+  const roleLabel = role ? ROLE_LABELS[role] || role : "لوحة الإدارة";
   return (
     <div className="flex items-center gap-2.5 px-5 h-16 border-b border-border">
       <BrandLogo size={36} />
       <div className="leading-tight">
         <p className="font-heading font-extrabold text-primary">FRESH</p>
-        <p className="text-[11px] text-muted-foreground">لوحة الإدارة</p>
+        <p className="text-[11px] text-muted-foreground">{roleLabel}</p>
       </div>
     </div>
   );
@@ -55,8 +60,7 @@ function Brand() {
 
 export function AdminLayout() {
   const [open, setOpen] = useState(false);
-  const { pathname } = useLocation();
-  const { logout } = useAuth();
+  const { user, logout } = useAuth();
 
   const handleLogout = () => {
     logout();
@@ -66,8 +70,8 @@ export function AdminLayout() {
     <div className="min-h-screen bg-background" dir="rtl">
       {/* Desktop sidebar */}
       <aside className="hidden md:flex flex-col fixed inset-y-0 end-0 w-64 bg-card border-s border-border z-drawer">
-        <Brand />
-        <NavLinks />
+        <Brand role={user?.role} />
+        <NavLinks user={user} />
         <div className="mt-auto p-3 border-t border-border space-y-1">
           <Link
             to="/"
@@ -107,7 +111,7 @@ export function AdminLayout() {
           <div className="absolute inset-0 bg-background/60" onClick={() => setOpen(false)} />
           <aside className="absolute inset-y-0 end-0 w-72 bg-card border-s border-border flex flex-col">
             <div className="flex items-center justify-between">
-              <Brand />
+              <Brand role={user?.role} />
               <button
                 type="button"
                 onClick={() => setOpen(false)}
@@ -117,7 +121,7 @@ export function AdminLayout() {
                 <X size={22} />
               </button>
             </div>
-            <NavLinks onNavigate={() => setOpen(false)} />
+            <NavLinks user={user} onNavigate={() => setOpen(false)} />
             <div className="mt-auto p-3 border-t border-border space-y-1">
               <Link
                 to="/"

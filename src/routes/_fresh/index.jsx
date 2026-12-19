@@ -91,7 +91,7 @@ function HomeScreen() {
             subtitle="اختياراتنا الطازجة"
             to="/categories"
           />
-          <ProductGrid products={featured} />
+          <ProductGrid products={featured} eagerCount={4} />
         </section>
       )}
 

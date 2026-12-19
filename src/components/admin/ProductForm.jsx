@@ -11,6 +11,7 @@ import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { adminCreateProduct, adminUpdateProduct } from "@/lib/server-fns";
 import { validateProduct, PRODUCT_UNITS } from "@/lib/adminValidation";
+import { ProductImageUploader } from "@/components/admin/ProductImageUploader";
 import { formatSar } from "@/lib/money";
 
 const UNIT_LABELS = { kg: "كيلو", piece: "حبة", bundle: "حزمة", box: "صندوق" };
@@ -24,6 +25,11 @@ export function ProductForm({ product, categories }) {
     nameEn: product?.nameEn ?? "",
     categoryId: product?.categoryId ?? categories[0]?.slug ?? "",
     image: product?.image ?? "",
+    variantImages: {
+      kg: product?.variantImages?.kg ?? "",
+      half_kg: product?.variantImages?.half_kg ?? "",
+      box: product?.variantImages?.box ?? "",
+    },
     unit: product?.unit ?? "kg",
     unitLabel: product?.unitLabel ?? "الكيلو",
     step: product?.step ?? 0.5,
@@ -47,8 +53,12 @@ export function ProductForm({ product, categories }) {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    const cleanedVariants = Object.fromEntries(
+      Object.entries(form.variantImages || {}).filter(([, val]) => Boolean(String(val || "").trim())),
+    );
     const payload = {
       ...form,
+      variantImages: cleanedVariants,
       priceHalalas: Number(form.priceHalalas),
       stock: Number(form.stock),
       step: Number(form.step),
@@ -78,7 +88,7 @@ export function ProductForm({ product, categories }) {
   };
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4 max-w-xl">
+    <form onSubmit={handleSubmit} className="space-y-4 max-w-2xl">
       <div className="grid sm:grid-cols-2 gap-4">
         <Field label="الاسم (عربي) *" error={errors.name}>
           <Input value={form.name} onChange={(e) => set("name", e.target.value)} />
@@ -132,9 +142,17 @@ export function ProductForm({ product, categories }) {
         </Field>
       </div>
 
-      <Field label="رابط الصورة">
-        <Input value={form.image} onChange={(e) => set("image", e.target.value)} dir="ltr" />
-      </Field>
+      <ProductImageUploader
+        mainImage={form.image}
+        variantImages={form.variantImages}
+        onMainChange={(url) => set("image", url)}
+        onVariantChange={(slot, url) =>
+          setForm((f) => ({
+            ...f,
+            variantImages: { ...(f.variantImages || {}), [slot]: url },
+          }))
+        }
+      />
 
       <Field label="الوسوم (مفصولة بفاصلة)" hint="featured, seasonal, popular">
         <Input value={form.tags} onChange={(e) => set("tags", e.target.value)} />

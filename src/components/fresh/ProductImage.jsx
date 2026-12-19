@@ -1,13 +1,12 @@
 import { useState } from "react";
 import { Image } from "@/components/ui/image";
-import { CATEGORIES } from "@/lib/demoData";
+import { CATEGORY_EMOJI_BY_ID, DEFAULT_CATEGORY_EMOJI } from "@/lib/categoryMeta";
 import { cn } from "@/lib/utils";
+import { resolveMediaUrl } from "@/lib/mediaUrl";
 
 // Category emoji used when a product photo fails to load, so a broken URL
 // renders as an intentional branded tile instead of an empty box.
-const EMOJI_BY_CATEGORY = Object.fromEntries(
-  CATEGORIES.map((c) => [c.id, c.emoji])
-);
+const EMOJI_BY_CATEGORY = CATEGORY_EMOJI_BY_ID;
 
 /**
  * Product image with a graceful branded fallback. Wraps the shared <Image>
@@ -36,7 +35,7 @@ export function ProductImage({
         role="img"
       >
         <span className="text-5xl select-none" aria-hidden="true">
-          {EMOJI_BY_CATEGORY[product.categoryId] || "🛒"}
+          {EMOJI_BY_CATEGORY[product.categoryId] || DEFAULT_CATEGORY_EMOJI}
         </span>
       </div>
     );
@@ -44,7 +43,7 @@ export function ProductImage({
 
   return (
     <Image
-      src={product.image}
+      src={resolveMediaUrl(product.image)}
       alt={alt || product.name}
       className={className}
       loading={loading}

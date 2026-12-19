@@ -1,5 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { AdminLayout } from "@/components/admin/AdminLayout";
+import { createFileRoute, lazyRouteComponent } from "@tanstack/react-router";
 import { requireAdminAccess, AdminGateError } from "@/lib/adminGate";
 
 export const Route = createFileRoute("/admin")({
@@ -7,7 +6,13 @@ export const Route = createFileRoute("/admin")({
   head: () => ({
     meta: [{ title: "FRESH — لوحة الإدارة" }, { name: "robots", content: "noindex, nofollow" }],
   }),
-  beforeLoad: requireAdminAccess,
+  beforeLoad: async (ctx) => {
+    if (ctx.location.pathname === "/admin/setup") return {};
+    return requireAdminAccess(ctx);
+  },
   errorComponent: AdminGateError,
-  component: AdminLayout,
+  component: lazyRouteComponent(
+    () => import("@/components/admin/screens/AdminRouteShell"),
+    "AdminRouteShell",
+  ),
 });

@@ -5,7 +5,7 @@ export const Route = createFileRoute("/api/auth/me")({
   server: {
     handlers: {
       GET: async ({ request }) => {
-        const user = getSessionFromRequest(request);
+        const user = await getSessionFromRequest(request);
         if (!user) {
           return Response.json(
             { user: null },

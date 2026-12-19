@@ -1,45 +1,232 @@
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
-import { DEMO_ORDERS } from "@/lib/demoData";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { useServerFn } from "@tanstack/react-start";
+import { useAuth } from "@/lib/AuthContext";
+import {
+  getMyOrder,
+  listMyOrders,
+  trackCustomerOrder,
+  trackGuestOrdersBatch,
+} from "@/lib/server-fns";
 
 const OrdersContext = createContext(null);
-const STORAGE_KEY = "fresh_orders_v1";
+const TRACKED_REFS_KEY = "fresh_tracked_orders_v1";
+const LEGACY_DEMO_KEY = "fresh_orders_v1";
+const MAX_TRACKED_REFS = 15;
 
-function seed() {
+function loadTrackedRefs() {
+  if (typeof window === "undefined") return [];
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) return JSON.parse(raw);
+    // Clean up legacy demo order cache from older builds
+    localStorage.removeItem(LEGACY_DEMO_KEY);
+    const raw = localStorage.getItem(TRACKED_REFS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((r) => r && typeof r.code === "string" && typeof r.phone === "string")
+      .slice(0, MAX_TRACKED_REFS);
   } catch {
-    /* ignore */
+    return [];
   }
-  return DEMO_ORDERS;
+}
+
+function saveTrackedRefs(refs) {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(TRACKED_REFS_KEY, JSON.stringify(refs.slice(0, MAX_TRACKED_REFS)));
+  } catch {
+    /* ignore quota errors */
+  }
 }
 
 export function OrdersProvider({ children }) {
-  const [orders, setOrders] = useState(DEMO_ORDERS);
+  const { user, isAuthenticated, isLoadingAuth } = useAuth();
+  const listMyOrdersFn = useServerFn(listMyOrders);
+  const getMyOrderFn = useServerFn(getMyOrder);
+  const trackOrderFn = useServerFn(trackCustomerOrder);
+  const trackBatchFn = useServerFn(trackGuestOrdersBatch);
+
+  const [orders, setOrders] = useState([]);
+  const [trackedRefs, setTrackedRefs] = useState([]);
   const [hydrated, setHydrated] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
 
   useEffect(() => {
-    setOrders(seed());
+    setTrackedRefs(loadTrackedRefs());
     setHydrated(true);
   }, []);
 
   useEffect(() => {
     if (!hydrated) return;
+    saveTrackedRefs(trackedRefs);
+  }, [trackedRefs, hydrated]);
+
+  const upsertOrderInState = useCallback((nextOrder) => {
+    if (!nextOrder) return;
+    setOrders((prev) => {
+      const idx = prev.findIndex(
+        (o) =>
+          o.id === nextOrder.id ||
+          (o.code && nextOrder.code && o.code.toUpperCase() === nextOrder.code.toUpperCase()),
+      );
+      if (idx === -1) return [nextOrder, ...prev];
+      const copy = [...prev];
+      copy[idx] = nextOrder;
+      return copy;
+    });
+  }, []);
+
+  const rememberTrackedRef = useCallback((code, phone) => {
+    const cleanCode = String(code || "").trim().toUpperCase();
+    const cleanPhone = String(phone || "").trim();
+    if (!cleanCode || !cleanPhone) return;
+    setTrackedRefs((prev) => {
+      const filtered = prev.filter((r) => r.code.toUpperCase() !== cleanCode);
+      return [{ code: cleanCode, phone: cleanPhone }, ...filtered].slice(0, MAX_TRACKED_REFS);
+    });
+  }, []);
+
+  const rememberOrder = useCallback(
+    (order) => {
+      if (!order) return;
+      upsertOrderInState(order);
+      if (order.code && order.customerPhone) {
+        rememberTrackedRef(order.code, order.customerPhone);
+      }
+    },
+    [upsertOrderInState, rememberTrackedRef],
+  );
+
+  const refreshOrders = useCallback(async () => {
+    if (!hydrated || isLoadingAuth) return [];
+    setLoading(true);
+    setError("");
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(orders));
-    } catch {
-      /* ignore */
+      if (isAuthenticated) {
+        const serverOrders = await listMyOrdersFn();
+        const safeList = Array.isArray(serverOrders) ? serverOrders : [];
+        // Also merge any recently tracked guest orders from this device if not already in user list
+        let combined = safeList;
+        if (trackedRefs.length > 0) {
+          const guestMatched = await trackBatchFn({ data: { refs: trackedRefs } }).catch(() => []);
+          if (Array.isArray(guestMatched) && guestMatched.length > 0) {
+            const seenCodes = new Set(combined.map((o) => String(o.code || "").toUpperCase()));
+            for (const g of guestMatched) {
+              const codeKey = String(g.code || "").toUpperCase();
+              if (!seenCodes.has(codeKey)) {
+                combined = [...combined, g];
+                seenCodes.add(codeKey);
+              }
+            }
+          }
+        }
+        setOrders(combined);
+        return combined;
+      }
+
+      if (trackedRefs.length === 0) {
+        setOrders([]);
+        return [];
+      }
+
+      const fetched = await trackBatchFn({ data: { refs: trackedRefs } });
+      const safeList = Array.isArray(fetched) ? fetched : [];
+      setOrders(safeList);
+      return safeList;
+    } catch (err) {
+      setError(err?.message || "تعذر تحديث الطلبات من الخادم");
+      return [];
+    } finally {
+      setLoading(false);
     }
-  }, [orders, hydrated]);
+  }, [hydrated, isLoadingAuth, isAuthenticated, listMyOrdersFn, trackBatchFn, trackedRefs]);
+
+  useEffect(() => {
+    if (!hydrated || isLoadingAuth) return;
+    void refreshOrders();
+  }, [hydrated, isLoadingAuth, isAuthenticated, user?.id, refreshOrders]);
+
+  const lookupGuestOrder = useCallback(
+    async (code, phone) => {
+      const found = await trackOrderFn({ data: { code, phone } });
+      if (found) {
+        rememberOrder(found);
+      }
+      return found || null;
+    },
+    [trackOrderFn, rememberOrder],
+  );
+
+  const fetchOrderDetail = useCallback(
+    async (idOrCode) => {
+      const clean = String(idOrCode || "").trim();
+      if (!clean) return null;
+
+      if (isAuthenticated) {
+        try {
+          const mine = await getMyOrderFn({ data: { id: clean } });
+          if (mine) {
+            upsertOrderInState(mine);
+            return mine;
+          }
+        } catch {
+          /* continue to tracked guest lookup fallback */
+        }
+      }
+
+      const upper = clean.toUpperCase();
+      const matchedRef = trackedRefs.find((r) => r.code.toUpperCase() === upper);
+      if (matchedRef) {
+        const guestOrder = await trackOrderFn({
+          data: { code: matchedRef.code, phone: matchedRef.phone },
+        });
+        if (guestOrder) {
+          upsertOrderInState(guestOrder);
+          return guestOrder;
+        }
+      }
+
+      return null;
+    },
+    [isAuthenticated, getMyOrderFn, trackedRefs, trackOrderFn, upsertOrderInState],
+  );
+
+  const getById = useCallback(
+    (idOrCode) => {
+      const clean = String(idOrCode || "").trim();
+      if (!clean) return undefined;
+      const upper = clean.toUpperCase();
+      return orders.find(
+        (o) => o.id === clean || String(o.code || "").toUpperCase() === upper,
+      );
+    },
+    [orders],
+  );
 
   const value = useMemo(
     () => ({
       orders,
-      getById: (id) => orders.find((o) => o.id === id),
-      // DEMO ONLY: stores a local demo order. Does NOT submit to a server.
-      addDemoOrder: (order) => setOrders((prev) => [order, ...prev]),
+      loading,
+      error,
+      trackedRefs,
+      getById,
+      rememberOrder,
+      refreshOrders,
+      lookupGuestOrder,
+      fetchOrderDetail,
     }),
-    [orders]
+    [
+      orders,
+      loading,
+      error,
+      trackedRefs,
+      getById,
+      rememberOrder,
+      refreshOrders,
+      lookupGuestOrder,
+      fetchOrderDetail,
+    ],
   );
 
   return <OrdersContext.Provider value={value}>{children}</OrdersContext.Provider>;

@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { and, asc, eq, gt, gte, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, type Database } from "../db/index.ts";
@@ -8,6 +9,7 @@ import {
   orderStatusHistory,
   orders,
   products,
+  stockMovements,
   storeSettings,
   users,
 } from "../db/schema.ts";
@@ -32,6 +34,13 @@ export const PlaceOrderInputSchema = z.object({
     .array(PlaceOrderItemSchema)
     .min(1, "السلة فارغة — أضف منتجاً واحداً على الأقل")
     .max(100, "عدد المنتجات في الطلب يتجاوز الحد الأقصى"),
+  customerName: z.string().trim().max(160).optional(),
+  customerPhone: z.string().trim().max(32).optional(),
+  addressLabel: z.string().trim().max(160).optional(),
+  addressDetails: z.string().trim().max(400).optional(),
+  city: z.string().trim().max(120).optional(),
+  paymentMethodId: z.string().trim().max(32).optional(),
+  notes: z.string().trim().max(500).optional(),
 });
 
 export type PlaceOrderInput = z.infer<typeof PlaceOrderInputSchema>;
@@ -84,11 +93,21 @@ export interface PlaceOrderResult {
   idempotentReplay: boolean;
   order: {
     id: string;
+    code: string;
     customerId: string;
+    customerName: string;
+    customerPhone: string;
+    addressLabel: string;
+    addressDetails: string;
+    city: string;
     status: string;
+    subtotalHalalas: number;
     totalAmount: number;
     taxAmount: number;
     deliveryFee: number;
+    paymentMethodId: string;
+    paymentStatus: string;
+    stockDeducted: boolean;
     idempotencyKey: string;
     createdAt: Date;
   };
@@ -96,6 +115,8 @@ export interface PlaceOrderResult {
     id: string;
     orderId: string;
     productId: string;
+    productName: string;
+    unitLabel: string;
     quantity: string;
     unitPrice: number;
   }>;
@@ -112,7 +133,6 @@ export function normalizeOrderItems(
   const aggregated = new Map<string, number>();
   for (const item of items) {
     const prev = aggregated.get(item.productId) ?? 0;
-    // Keep 3 decimal places matching NUMERIC(10,3)
     const next = Math.round((prev + item.quantity) * 1000) / 1000;
     aggregated.set(item.productId, next);
   }
@@ -218,15 +238,12 @@ function isPgUniqueViolation(error: unknown): boolean {
   return errObj.code === "23505" || errObj.cause?.code === "23505";
 }
 
+function generateOrderCode(): string {
+  return `FRESH-${randomBytes(3).toString("hex").toUpperCase()}`;
+}
+
 /**
  * Creates a customer order inside a single atomic PostgreSQL transaction.
- * Fixes Phase-1 audit vulnerabilities:
- *  1. Rejects immediately when store_settings.is_open is false.
- *  2. Enforces idempotency_key uniqueness to stop double-click duplicate orders.
- *  3. Locks products and non-expired inventory_batches (FOR UPDATE) to prevent race conditions
- *     and deducts stock + batches in FEFO order; any failure rolls back the entire transaction.
- *  4. Computes subtotal, delivery_fee, and 15% VAT strictly server-side in halalas.
- *  5. Records immutable order_items, order_status_history, and audit_logs rows.
  */
 export async function placeOrderSecure(
   rawInput: PlaceOrderInput,
@@ -267,10 +284,13 @@ export async function placeOrderSecure(
           .from(orderItems)
           .where(eq(orderItems.orderId, existingOrder.id));
 
-        const existingSubtotal = existingItems.reduce(
-          (sum, row) => sum + Math.round(row.unitPrice * Number(row.quantity)),
-          0,
-        );
+        const existingSubtotal =
+          existingOrder.subtotalHalalas > 0
+            ? existingOrder.subtotalHalalas
+            : existingItems.reduce(
+                (sum, row) => sum + Math.round(row.unitPrice * Number(row.quantity)),
+                0,
+              );
 
         const taxable = existingSubtotal + existingOrder.deliveryFee;
         const derivedVatRate =
@@ -336,6 +356,7 @@ export async function placeOrderSecure(
       const pricedLines: Array<{
         productId: string;
         productName: string;
+        unitLabel: string;
         quantity: number;
         priceInHalalas: number;
         stockBefore: string;
@@ -359,6 +380,11 @@ export async function placeOrderSecure(
           );
         }
 
+        const effectiveUnitPrice =
+          product.salePriceInHalalas && product.salePriceInHalalas > 0
+            ? product.salePriceInHalalas
+            : product.priceInHalalas;
+
         const availableNum = Number(product.stockActual) - Number(product.stockReserved);
         if (availableNum + 1e-9 < item.quantity) {
           throw new OrderServiceError(
@@ -368,7 +394,6 @@ export async function placeOrderSecure(
           );
         }
 
-        // Lock all positive-quantity batches for this product so expired vs valid stock is checked safely
         const productBatches = await tx
           .select({
             id: inventoryBatches.id,
@@ -406,7 +431,6 @@ export async function placeOrderSecure(
           );
         }
 
-        // Deduct from locked batches in FEFO order
         for (const alloc of allocations) {
           const qtyStr = formatQtyNumeric(alloc.deductQty);
           const updatedBatches = await tx
@@ -431,7 +455,6 @@ export async function placeOrderSecure(
           }
         }
 
-        // Atomically deduct from product.stock_actual ensuring stock_available >= requested qty
         const itemQtyStr = formatQtyNumeric(item.quantity);
         const updatedProducts = await tx
           .update(products)
@@ -458,33 +481,66 @@ export async function placeOrderSecure(
         pricedLines.push({
           productId: item.productId,
           productName: product.name,
+          unitLabel: product.unitLabel || "الكيلو",
           quantity: item.quantity,
-          priceInHalalas: product.priceInHalalas,
+          priceInHalalas: effectiveUnitPrice,
           stockBefore: product.stockActual,
           stockAfter: updatedProducts[0].stockActual,
           batchDeductions: allocations,
         });
       }
 
-      // 6. Compute subtotal, delivery_fee, and 15% VAT strictly server-side
+      // 6. Compute subtotal, delivery_fee (honoring freeDeliveryOverHalalas), and VAT server-side
+      const rawSubtotal = pricedLines.reduce(
+        (sum, line) => sum + Math.round(line.priceInHalalas * line.quantity),
+        0,
+      );
+
+      if (settings.minOrderHalalas > 0 && rawSubtotal < settings.minOrderHalalas) {
+        throw new OrderServiceError(
+          "VALIDATION_ERROR",
+          `الحد الأدنى للطلب هو ${(settings.minOrderHalalas / 100).toFixed(2)} ر.س`,
+          400,
+        );
+      }
+
+      const effectiveDeliveryFee =
+        settings.freeDeliveryOverHalalas > 0 && rawSubtotal >= settings.freeDeliveryOverHalalas
+          ? 0
+          : settings.deliveryFee;
+
       const totals = computeServerOrderTotals(
         pricedLines.map((line) => ({
           priceInHalalas: line.priceInHalalas,
           quantity: line.quantity,
         })),
-        settings.deliveryFee,
+        effectiveDeliveryFee,
         Number(settings.vatRate),
       );
 
-      // 7. Insert order, order_items, order_status_history, and audit_logs
+      const orderCode = generateOrderCode();
+
+      // 7. Insert order, order_items, order_status_history, stock_movements, and audit_logs
       const [createdOrder] = await tx
         .insert(orders)
         .values({
+          code: orderCode,
           customerId: input.customerId,
+          customerName: input.customerName || "",
+          customerPhone: input.customerPhone || "",
+          addressLabel: input.addressLabel || "",
+          addressDetails: input.addressDetails || "",
+          city: input.city || "الرياض",
           status: "placed",
+          subtotalHalalas: totals.subtotalHalalas,
+          discountAmount: 0,
           totalAmount: totals.totalAmountHalalas,
           taxAmount: totals.taxAmountHalalas,
           deliveryFee: totals.deliveryFeeHalalas,
+          paymentMethodId: input.paymentMethodId || "cash",
+          paymentStatus: "pending",
+          notes: input.notes || "",
+          stockDeducted: true,
           idempotencyKey: input.idempotencyKey,
         })
         .returning();
@@ -495,6 +551,8 @@ export async function placeOrderSecure(
           pricedLines.map((line) => ({
             orderId: createdOrder.id,
             productId: line.productId,
+            productName: line.productName,
+            unitLabel: line.unitLabel,
             quantity: formatQtyNumeric(line.quantity),
             unitPrice: line.priceInHalalas,
           })),
@@ -506,6 +564,20 @@ export async function placeOrderSecure(
         status: "placed",
         changedBy: input.customerId,
       });
+
+      await tx.insert(stockMovements).values(
+        pricedLines.map((line) => ({
+          productId: line.productId,
+          orderId: createdOrder.id,
+          type: "order_deduct",
+          quantityChange: (-line.quantity).toFixed(3),
+          stockBefore: line.stockBefore,
+          stockAfter: line.stockAfter,
+          reason: `طلب جديد ${orderCode}`,
+          actor: input.customerId,
+          idempotencyKey: input.idempotencyKey,
+        })),
+      );
 
       await tx.insert(auditLogs).values({
         userId: input.customerId,
@@ -519,6 +591,7 @@ export async function placeOrderSecure(
           })),
         },
         newValues: {
+          code: orderCode,
           status: createdOrder.status,
           totals,
           idempotencyKey: input.idempotencyKey,
@@ -543,8 +616,6 @@ export async function placeOrderSecure(
       throw error;
     }
 
-    // Concurrent idempotency race fallback: if two identical requests passed Step 1 simultaneously,
-    // unique constraint 23505 aborts the losing tx safely; return the winning order if same customer.
     if (isPgUniqueViolation(error)) {
       const [winner] = await db
         .select()
@@ -558,10 +629,13 @@ export async function placeOrderSecure(
           .from(orderItems)
           .where(eq(orderItems.orderId, winner.id));
 
-        const winnerSubtotal = winnerItems.reduce(
-          (sum, row) => sum + Math.round(row.unitPrice * Number(row.quantity)),
-          0,
-        );
+        const winnerSubtotal =
+          winner.subtotalHalalas > 0
+            ? winner.subtotalHalalas
+            : winnerItems.reduce(
+                (sum, row) => sum + Math.round(row.unitPrice * Number(row.quantity)),
+                0,
+              );
 
         const winnerTaxable = winnerSubtotal + winner.deliveryFee;
         const winnerVatRate =

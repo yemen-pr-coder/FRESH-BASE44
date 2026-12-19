@@ -67,11 +67,26 @@ export const Route = createFileRoute("/_fresh/product/$productId")({
   component: ProductDetailsScreen,
 });
 
+const VARIANT_OPTIONS = [
+  { key: "kg", label: "كيلو", defaultQty: 1 },
+  { key: "half_kg", label: "نصف كجم", defaultQty: 0.5 },
+  { key: "box", label: "كرتون", defaultQty: 1 },
+];
+
 function ProductDetailsScreen() {
   const { product, products } = Route.useLoaderData();
   const { add } = useCart();
   const { isFav, toggleFav } = useFavorites();
   const [qty, setQty] = useState(product?.step ?? 1);
+  const [selectedVariant, setSelectedVariant] = useState("main");
+
+  const variantImages = product?.variantImages || {};
+  const availableVariants = VARIANT_OPTIONS.filter((v) => Boolean(variantImages[v.key]));
+  const displayImage =
+    selectedVariant !== "main" && variantImages[selectedVariant]
+      ? variantImages[selectedVariant]
+      : product.image;
+  const displayProduct = { ...product, image: displayImage };
 
   const fav = isFav(product.id);
   const related = products
@@ -84,10 +99,19 @@ function ProductDetailsScreen() {
   const increase = () => setQty((q) => Math.min(product.stock, q + product.step));
   const decrease = () => setQty((q) => Math.max(product.step, q - product.step));
 
+  const handleVariantPick = (variant) => {
+    setSelectedVariant(variant.key);
+    if (variant.key === "half_kg" && product.step <= 0.5) {
+      setQty(0.5);
+    } else if (variant.key === "kg" || variant.key === "box") {
+      setQty(Math.max(product.step, 1));
+    }
+  };
+
   const addButton = (
     <button
       type="button"
-      onClick={() => add(product, qty)}
+      onClick={() => add(displayProduct, qty)}
       disabled={outOfStock}
       className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-action font-bold text-action-foreground transition active:scale-[0.98] hover:bg-action-hover disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-action"
     >
@@ -104,7 +128,8 @@ function ProductDetailsScreen() {
         <div className="relative overflow-hidden rounded-2xl bg-secondary/60">
           <div className="aspect-square">
             <ProductImage
-              product={product}
+              key={displayImage}
+              product={displayProduct}
               loading="eager"
               fetchPriority="high"
               className="h-full w-full object-cover"
@@ -176,6 +201,41 @@ function ProductDetailsScreen() {
             <p className="select-text text-sm leading-relaxed text-muted-foreground">
               {product.description}
             </p>
+          )}
+
+          {availableVariants.length > 0 && (
+            <div className="space-y-2">
+              <p className="text-xs font-bold text-muted-foreground">اختر العبوة لمعاينة الصورة:</p>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSelectedVariant("main")}
+                  className={cn(
+                    "rounded-xl border px-3 py-1.5 text-xs font-semibold transition",
+                    selectedVariant === "main"
+                      ? "border-primary bg-primary text-primary-foreground"
+                      : "border-border bg-card hover:bg-muted",
+                  )}
+                >
+                  الافتراضي
+                </button>
+                {availableVariants.map((variant) => (
+                  <button
+                    key={variant.key}
+                    type="button"
+                    onClick={() => handleVariantPick(variant)}
+                    className={cn(
+                      "rounded-xl border px-3 py-1.5 text-xs font-semibold transition",
+                      selectedVariant === variant.key
+                        ? "border-primary bg-primary text-primary-foreground"
+                        : "border-border bg-card hover:bg-muted",
+                    )}
+                  >
+                    {variant.label}
+                  </button>
+                ))}
+              </div>
+            </div>
           )}
 
           <div className="fresh-card p-4">

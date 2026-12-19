@@ -110,9 +110,10 @@ export function computeOrderTotals(pricedItems, settings) {
  * server; `input` supplies contact/address only, and any status or total it
  * carries is ignored by construction.
  */
-export function buildOrderPayload({ pricedItems, totals, input = {}, code, timeline }) {
+export function buildOrderPayload({ pricedItems, totals, input = {}, code, timeline, customerId = null }) {
   return {
     code,
+    customerId: customerId || null,
     status: INITIAL_ORDER_STATUS,
     items: pricedItems,
     subtotalHalalas: totals.subtotalHalalas,
@@ -123,11 +124,12 @@ export function buildOrderPayload({ pricedItems, totals, input = {}, code, timel
     addressLabel: input.addressLabel || "",
     addressDetails: input.addressDetails || "",
     city: input.city || "",
-    paymentMethodId: input.paymentMethodId || "",
+    paymentMethodId: input.paymentMethodId || "cash",
+    paymentStatus: "pending",
     idempotencyKey: input.idempotencyKey || null,
     stockDeducted: true,
     timeline,
-    notes: "",
+    notes: input.notes ? String(input.notes).trim().slice(0, 500) : "",
   };
 }
 

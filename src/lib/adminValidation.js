@@ -2,6 +2,8 @@
 // Unit-tested in src/lib/__tests__/adminValidation.test.js. Kept framework-free
 // so the same rules run on the client (form feedback) and the server (trust boundary).
 
+import { hasPermission, PERMISSIONS } from "@/lib/rbac";
+
 export const PRODUCT_UNITS = ["kg", "piece", "bundle", "box"];
 export const ORDER_STATUSES = [
   "placed",
@@ -125,9 +127,9 @@ export const DEFAULT_STORE_SETTINGS = {
 };
 
 // The client-side authorisation helper for the store section of the Settings
-// Center. This is UX only — the real boundary is the requireAdmin middleware.
+// Center. This is UX only — the real boundary is the requirePermission middleware.
 export function canManageStoreSettings(user) {
-  return !!user && user.role === "admin";
+  return hasPermission(user, PERMISSIONS.SETTINGS_EDIT);
 }
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;

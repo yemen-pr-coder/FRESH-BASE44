@@ -44,7 +44,7 @@ function CheckoutAddressScreen() {
 
   return (
     <div className="pb-40 md:pb-28">
-      <SubHeader title="إتمام الطلب كضيف" subtitle="بيانات المستلم وعنوان التوصيل" />
+      <SubHeader title="إتمام الطلب" subtitle="بيانات المستلم وعنوان التوصيل" />
 
       <div className="mt-2 rounded-2xl border border-border bg-card p-4">
         <CheckoutSteps current={0} />

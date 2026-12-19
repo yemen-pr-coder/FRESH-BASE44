@@ -1,5 +1,6 @@
 import { redirect } from "@tanstack/react-router";
 import { authQuery } from "@/lib/AuthContext";
+import { canAccessAdmin, hasPermission } from "@/lib/rbac";
 import { UserNotRegistered } from "@/components/auth/UserNotRegistered";
 import { DefaultCatchBoundary } from "@/components/DefaultCatchBoundary";
 import { ForbiddenScreen } from "@/components/admin/ForbiddenScreen";
@@ -10,9 +11,8 @@ class ForbiddenError extends Error {}
 /**
  * beforeLoad for the /admin layout route. Resolves the visitor from the cached
  * auth query, redirects signed-out visitors to /login, and throws a
- * ForbiddenError for signed-in non-admins so they never reach an admin loader.
- * The server-side enforcement lives in the requireAdmin middleware + RLS rules,
- * so this gate is UX, not the security boundary.
+ * ForbiddenError for users outside admin/manager/staff/viewer.
+ * Server-side enforcement lives in requireAdminPanel & requirePermission middleware.
  */
 export async function requireAdminAccess({ context, location }) {
   const { user, error } = await context.queryClient.ensureQueryData(authQuery);
@@ -24,8 +24,20 @@ export async function requireAdminAccess({ context, location }) {
       reloadDocument: true,
     });
   }
-  if (user.role !== "admin") throw new ForbiddenError("هذه الصفحة مخصصة للمشرفين فقط");
+  if (!canAccessAdmin(user)) {
+    throw new ForbiddenError("هذه الصفحة مخصصة لفريق إدارة المتجر فقط");
+  }
   return { user };
+}
+
+export function requirePermissionAccess(permission) {
+  return async ({ context, location }) => {
+    const { user } = await requireAdminAccess({ context, location });
+    if (!hasPermission(user, permission)) {
+      throw new ForbiddenError(`ليست لديك صلاحية الوصول المطلوبة (${permission})`);
+    }
+    return { user };
+  };
 }
 
 export function AdminGateError({ error }) {

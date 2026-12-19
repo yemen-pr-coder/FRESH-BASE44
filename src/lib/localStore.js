@@ -8,6 +8,7 @@ import { DEFAULT_STORE_SETTINGS } from "@/lib/adminValidation";
 const store = {
   Product: PRODUCTS.map((p) => ({
     ...p,
+    variantImages: p.variantImages || {},
     active: p.available !== false,
     stock: p.available === false ? 0 : 25,
     created_date: "2026-10-01T08:00:00.000Z",
@@ -44,8 +45,40 @@ const store = {
       updated_date: "2026-10-01T08:00:00.000Z",
     },
   ],
+  User: [
+    {
+      id: "u-admin",
+      email: "admin@fresh.sa",
+      role: "admin",
+      isActive: true,
+      created_date: "2026-10-01T08:00:00.000Z",
+    },
+    {
+      id: "u-manager",
+      email: "manager@fresh.sa",
+      role: "manager",
+      isActive: true,
+      created_date: "2026-10-01T08:00:00.000Z",
+    },
+    {
+      id: "u-staff",
+      email: "staff@fresh.sa",
+      role: "staff",
+      isActive: true,
+      created_date: "2026-10-01T08:00:00.000Z",
+    },
+    {
+      id: "u-viewer",
+      email: "viewer@fresh.sa",
+      role: "viewer",
+      isActive: true,
+      created_date: "2026-10-01T08:00:00.000Z",
+    },
+  ],
   Order: [],
   StockMovement: [],
+  PaymentWebhookEvent: [],
+  PasswordResetToken: [],
 };
 
 let seq = 1000;
@@ -215,3 +248,57 @@ export const localEntities = new Proxy(
     },
   },
 );
+
+export async function recordLocalPaymentWebhookEvent({
+  provider,
+  eventId,
+  orderId,
+  paymentStatus,
+  paymentRef,
+  sanitizedPayload = {},
+}) {
+  const cleanProvider = String(provider || "").trim().slice(0, 32);
+  const cleanEventId = String(eventId || "").trim().slice(0, 160);
+  if (cleanProvider && cleanEventId) {
+    const existing = await localEntities.PaymentWebhookEvent.filter(
+      { provider: cleanProvider, eventId: cleanEventId },
+      { limit: 1 },
+    );
+    if (existing.items.length > 0) {
+      return { duplicate: true, orderUpdated: false };
+    }
+    await localEntities.PaymentWebhookEvent.create({
+      provider: cleanProvider,
+      eventId: cleanEventId,
+      orderId: orderId || null,
+      status: String(paymentStatus || "").slice(0, 64),
+      paymentRef: String(paymentRef || "").slice(0, 160),
+      payload: sanitizedPayload,
+      processedAt: new Date().toISOString(),
+    });
+  }
+
+  let orderUpdated = false;
+  const cleanOrderRef = String(orderId || "").trim();
+  if (cleanOrderRef && paymentStatus) {
+    let targetId = null;
+    try {
+      const byId = await localEntities.Order.get(cleanOrderRef);
+      targetId = byId?.id || null;
+    } catch {
+      const byCode = await localEntities.Order.filter({ code: cleanOrderRef }, { limit: 1 });
+      targetId = byCode.items?.[0]?.id || null;
+    }
+    if (targetId) {
+      await localEntities.Order.update(targetId, {
+        paymentStatus: String(paymentStatus).slice(0, 32),
+        paymentGateway: cleanProvider,
+        paymentRef: String(paymentRef || "").slice(0, 160),
+      });
+      orderUpdated = true;
+    }
+  }
+
+  return { duplicate: false, orderUpdated };
+}
+

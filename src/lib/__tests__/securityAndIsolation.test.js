@@ -35,7 +35,7 @@ describe("session security & signed cookies", () => {
     expect(verifySessionToken("not-a-valid-token")).toBeNull();
   });
 
-  it("reads signed session strictly from HttpOnly cookie or Bearer header", () => {
+  it("reads signed session strictly from HttpOnly cookie or Bearer header", async () => {
     const token = createSessionToken({
       id: "u-99",
       email: "manager@fresh.sa",
@@ -44,7 +44,7 @@ describe("session security & signed cookies", () => {
     const req = new Request("https://fresh.sa/api/auth/me", {
       headers: { cookie: `fresh_session=${encodeURIComponent(token)}` },
     });
-    expect(getSessionFromRequest(req)?.email).toBe("manager@fresh.sa");
+    expect((await getSessionFromRequest(req))?.email).toBe("manager@fresh.sa");
 
     const cookieHeader = buildSessionCookieHeader(token, { secure: true });
     expect(cookieHeader).toContain("HttpOnly");
@@ -79,5 +79,16 @@ describe("independent local store & Base44 DB disconnection", () => {
     );
     expect(authMiddleware).not.toContain("createClientFromRequest");
     expect(authMiddleware).not.toContain("Base44-App-Id");
+    expect(authMiddleware).not.toContain("getBase44");
+    expect(authMiddleware).not.toContain("base44RequestMiddleware");
+    expect(authMiddleware).toContain("getAuth");
+    expect(authMiddleware).toContain("authRequestMiddleware");
+
+    expect(existsSync(join(process.cwd(), "src", "api", "authClient.js"))).toBe(true);
+    expect(existsSync(join(process.cwd(), "src", "api", "base44Client.js"))).toBe(false);
+
+    const startSrc = readFileSync(join(process.cwd(), "src", "start.js"), "utf8");
+    expect(startSrc).toContain("authRequestMiddleware");
+    expect(startSrc).not.toContain("base44");
   });
 });

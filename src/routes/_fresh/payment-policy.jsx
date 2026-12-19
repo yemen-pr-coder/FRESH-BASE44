@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { LegalPageShell } from "@/components/fresh/LegalPageShell";
 import { PUBLIC_CACHE_HEADERS, buildBreadcrumbJsonLd, buildSeoHead } from "@/lib/seo";
 
@@ -37,6 +37,14 @@ function PaymentPolicyPage() {
           تُستكمل حالياً إجراءات التوثيق التجاري (KYC/KYB) لربط بوابات الدفع السعودية المرخصة
           (ميسر / تاب) لدعم بطاقات <strong>مدى</strong> و<strong>Visa / Mastercard</strong> و
           <strong>Apple Pay</strong> بتشفير كامل ودون حفظ أي بيانات بطاقة على خوادم المتجر.
+        </p>
+        <p className="pt-1">
+          <Link
+            to="/payments-soon"
+            className="font-bold text-primary underline underline-offset-4 hover:text-action"
+          >
+            استعرض حالة الدفع الإلكتروني (قريباً بعد التوثيق)
+          </Link>
         </p>
       </section>
     </LegalPageShell>

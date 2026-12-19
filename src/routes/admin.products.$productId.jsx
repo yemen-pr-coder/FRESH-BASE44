@@ -1,10 +1,11 @@
-import { createFileRoute, notFound } from "@tanstack/react-router";
+import { createFileRoute, lazyRouteComponent, notFound } from "@tanstack/react-router";
 import { adminListProducts, adminListCategories } from "@/lib/server-fns";
-import { ProductForm } from "@/components/admin/ProductForm";
-import { PageHeader } from "@/components/admin/AdminUi";
+import { requirePermissionAccess } from "@/lib/adminGate";
+import { PERMISSIONS } from "@/lib/rbac";
 
 export const Route = createFileRoute("/admin/products/$productId")({
   head: () => ({ meta: [{ title: "FRESH — تعديل المنتج" }] }),
+  beforeLoad: requirePermissionAccess(PERMISSIONS.PRODUCTS_EDIT),
   loader: async ({ params }) => {
     const [products, categories] = await Promise.all([
       adminListProducts(),
@@ -14,15 +15,8 @@ export const Route = createFileRoute("/admin/products/$productId")({
     if (!product) throw notFound();
     return { product, categories };
   },
-  component: EditProductScreen,
+  component: lazyRouteComponent(
+    () => import("@/components/admin/screens/EditProductScreen"),
+    "EditProductScreen",
+  ),
 });
-
-function EditProductScreen() {
-  const { product, categories } = Route.useLoaderData();
-  return (
-    <div>
-      <PageHeader title="تعديل المنتج" subtitle={product.name} />
-      <ProductForm product={product} categories={categories} />
-    </div>
-  );
-}

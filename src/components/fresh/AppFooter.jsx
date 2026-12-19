@@ -107,6 +107,12 @@ export function AppFooter() {
                 الدفع عند الاستلام (نقداً أو شبكة عند الباب) متاح الآن. مدى وApple Pay قريباً بعد
                 استكمال التوثيق التجاري.
               </p>
+              <Link
+                to="/payments-soon"
+                className="inline-block text-xs font-semibold text-accent underline underline-offset-4 hover:opacity-90"
+              >
+                تفاصيل الدفع الإلكتروني
+              </Link>
             </div>
           </div>
         </div>

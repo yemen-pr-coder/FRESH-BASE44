@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { GoogleIcon } from "./GoogleIcon";
-import { base44 } from "@/api/base44Client";
+import { auth } from "@/api/authClient";
 import { returnToSearch } from "@/lib/authReturnTo";
 
 // Small pieces the auth pages share.
@@ -33,7 +33,7 @@ export function SubmitButton({ busy, busyLabel, children, ...props }) {
 
 export function GoogleButton({ returnTo }) {
   return (
-    <Button type="button" variant="outline" className="mb-6 h-12 w-full text-sm font-medium" onClick={() => base44.auth.loginWithProvider("google", returnTo)}>
+    <Button type="button" variant="outline" className="mb-6 h-12 w-full text-sm font-medium" onClick={() => auth.loginWithProvider("google", returnTo)}>
       <GoogleIcon className="mr-2 h-5 w-5" />
       Continue with Google
     </Button>

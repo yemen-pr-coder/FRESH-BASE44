@@ -1,6 +1,6 @@
 import { Lock, LogIn, Mail } from "lucide-react";
 import { useState } from "react";
-import { base44 } from "@/api/base44Client";
+import { auth } from "@/api/authClient";
 import { AuthLayout } from "@/components/auth/AuthLayout";
 import { AuthError, AuthLink, GoogleButton, OrDivider, SubmitButton } from "@/components/auth/parts";
 import { Input } from "@/components/ui/input";
@@ -21,7 +21,7 @@ export function LoginPage() {
     setError("");
     setBusy(true);
     try {
-      await base44.auth.loginViaEmailPassword(email, password);
+      await auth.loginViaEmailPassword(email, password);
       // A hard redirect: the app re-initializes with the new session.
       window.location.href = returnTo;
     } catch (err) {

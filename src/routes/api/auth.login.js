@@ -3,7 +3,10 @@ import { z } from "zod";
 import {
   authenticateUserCredentials,
   buildSessionCookieHeader,
+  consumeAuthRateLimit,
   createSessionToken,
+  extractClientIp,
+  isSameOriginIfPresent,
 } from "@/lib/session.server";
 
 const LoginBodySchema = z.object({
@@ -15,6 +18,31 @@ export const Route = createFileRoute("/api/auth/login")({
   server: {
     handlers: {
       POST: async ({ request }) => {
+        if (!isSameOriginIfPresent(request)) {
+          return Response.json(
+            { error: "طلب غير مصرح به" },
+            { status: 403, headers: { "Cache-Control": "no-store" } },
+          );
+        }
+
+        const ip = extractClientIp(request);
+        const rate = await consumeAuthRateLimit("login", ip, 15, 60_000);
+        if (!rate.allowed) {
+          return Response.json(
+            {
+              error: `تم تجاوز الحد المسموح لمحاولات الدخول. أعد المحاولة بعد ${rate.retryAfterSec} ثانية.`,
+              code: "RATE_LIMITED",
+            },
+            {
+              status: 429,
+              headers: {
+                "Retry-After": String(rate.retryAfterSec),
+                "Cache-Control": "no-store",
+              },
+            },
+          );
+        }
+
         let raw;
         try {
           raw = await request.json();
@@ -37,7 +65,7 @@ export const Route = createFileRoute("/api/auth/login")({
         if (!user) {
           return Response.json(
             { error: "البريد الإلكتروني أو كلمة المرور غير صحيحة" },
-            { status: 401 },
+            { status: 401, headers: { "Cache-Control": "no-store" } },
           );
         }
 

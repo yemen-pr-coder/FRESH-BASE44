@@ -1,7 +1,7 @@
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { MapPin, ShoppingBag } from "lucide-react";
 import { useCart } from "@/lib/cartContext";
-import { useCheckout } from "@/lib/checkoutContext";
+import { DELIVERY_SLOTS, useCheckout } from "@/lib/checkoutContext";
 import { formatSar } from "@/lib/money";
 import { getStoreSettings } from "@/lib/server-fns";
 import { resolveDeliveryFee } from "@/lib/storeRules";
@@ -33,6 +33,9 @@ function CheckoutReviewScreen() {
   const deliveryFeeHalalas = itemCount > 0 ? resolveDeliveryFee(subtotalHalalas, storeSettings) : 0;
   const totalHalalas = subtotalHalalas + deliveryFeeHalalas;
   const isFreeDelivery = itemCount > 0 && deliveryFeeHalalas === 0;
+  const selectedSlotLabel =
+    DELIVERY_SLOTS.find((s) => s.id === address?.deliverySlot)?.label ||
+    DELIVERY_SLOTS[1].label;
 
   if (itemCount === 0) {
     return (
@@ -73,11 +76,15 @@ function CheckoutReviewScreen() {
               {address ? (
                 <>
                   <p className="text-sm font-medium">
-                    {address.recipientName} · <span dir="ltr">{address.phone}</span>
+                    {address.recipientName} ·{" "}
+                    <span dir="ltr" className="tabular-nums">
+                      {address.phone}
+                    </span>
                   </p>
                   <p className="text-2xs text-muted-foreground">
                     {address.details}، {address.city}
                   </p>
+                  <p className="text-2xs text-muted-foreground mt-0.5">{selectedSlotLabel}</p>
                 </>
               ) : (
                 <p className="text-sm text-destructive">يرجى استكمال بيانات التوصيل أولاً</p>

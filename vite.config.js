@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import base44 from "@base44/vite-plugin";
+import { fileURLToPath } from "node:url";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import react from "@vitejs/plugin-react";
 import { nitro } from "nitro/vite";
@@ -11,10 +11,8 @@ import { defineConfig } from "vite";
 const NOT_PREBUNDLED = new Set([
   "react",
   "react-dom",
-  "@base44/vite-plugin",
   "@tanstack/react-start",
   "@tanstack/react-router",
-  "@tanstack/react-router-ssr-query",
   "nitro",
   "tailwindcss-animate",
   "drizzle-orm",
@@ -23,27 +21,55 @@ const NOT_PREBUNDLED = new Set([
   "tsx",
   "typescript",
   "typescript-eslint",
+  "vitest",
 ]);
+const CLIENT_EXCLUDED_DEPS = [
+  "drizzle-orm",
+  "drizzle-orm/pg-core",
+  "drizzle-orm/postgres-js",
+  "postgres",
+  "vitest",
+];
+const EXTRA_PREBUNDLED_DEPS = ["@radix-ui/react-direction"];
 const { dependencies } = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8"));
-const PREBUNDLE = Object.keys(dependencies).filter((name) => !NOT_PREBUNDLED.has(name));
+const PREBUNDLE = [
+  ...Object.keys(dependencies).filter((name) => !NOT_PREBUNDLED.has(name)),
+  ...EXTRA_PREBUNDLED_DEPS,
+];
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
+  resolve: {
+    alias: {
+      "@": fileURLToPath(new URL("./src", import.meta.url)),
+    },
+  },
   server: {
     host: "0.0.0.0",
     port: 3000,
     allowedHosts: true,
   },
-  optimizeDeps: { include: PREBUNDLE },
+  optimizeDeps: { include: PREBUNDLE, exclude: CLIENT_EXCLUDED_DEPS },
   environments: { ssr: { optimizeDeps: { include: PREBUNDLE } } },
   plugins: [
-    base44({
-      hmrNotifier: true,
-      navigationNotifier: true,
-      analyticsTracker: true,
-      visualEditAgent: true,
+    // TanStack Start SSR + File-based routing (يجب أن يسبق Nitro و React).
+    // In dev mode, disable route component auto-splitting (?tsr-split=component)
+    // so SSR hydration does not issue fragile lazy dynamic imports against the dev server.
+    // Production builds keep full route code splitting enabled.
+    tanstackStart({
+      srcDirectory: "src",
+      ...(command === "build"
+        ? {}
+        : {
+            router: {
+              codeSplittingOptions: {
+                defaultBehavior: [],
+              },
+            },
+          }),
     }),
-    tanstackStart({ srcDirectory: "src" }),
+    // Nitro مع Preset Vercel لتوليد Build Output API v3 (.vercel/output) تلقائياً.
     nitro({ preset: "vercel" }),
+    // محول React JSX الرسمي.
     react(),
   ],
-});
+}));

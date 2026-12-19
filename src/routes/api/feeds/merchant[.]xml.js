@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { escapeXml, SITE_NAME } from "@/lib/seo";
+import { resolveMediaUrl } from "@/lib/mediaUrl";
 import { listActiveProducts } from "@/lib/storeRepo";
 
 export const Route = createFileRoute("/api/feeds/merchant.xml")({
@@ -11,10 +12,11 @@ export const Route = createFileRoute("/api/feeds/merchant.xml")({
 
         const itemsXml = (products || []).map((p) => {
           const link = `${origin}/product/${encodeURIComponent(p.id)}`;
-          const imageLink = p.image
-            ? p.image.startsWith("http")
-              ? p.image
-              : `${origin}${p.image.startsWith("/") ? "" : "/"}${p.image}`
+          const resolvedImage = resolveMediaUrl(p.image);
+          const imageLink = resolvedImage
+            ? resolvedImage.startsWith("http")
+              ? resolvedImage
+              : `${origin}${resolvedImage.startsWith("/") ? "" : "/"}${resolvedImage}`
             : "";
           const priceSar = `${(Number(p.priceHalalas || 0) / 100).toFixed(2)} SAR`;
           const availability = Number(p.stock || 0) > 0 ? "in_stock" : "out_of_stock";

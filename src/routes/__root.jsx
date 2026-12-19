@@ -8,7 +8,6 @@ import { AuthProvider } from "@/lib/AuthContext";
 import { PreferencesProvider } from "@/lib/preferencesContext";
 import { CartProvider } from "@/lib/cartContext";
 import { FavoritesProvider } from "@/lib/favoritesContext";
-import { DemoAuthProvider } from "@/lib/demoAuthContext";
 import { OrdersProvider } from "@/lib/ordersContext";
 import { CheckoutProvider } from "@/lib/checkoutContext";
 import {
@@ -18,7 +17,6 @@ import {
   buildOrganizationJsonLd,
   buildWebsiteJsonLd,
 } from "@/lib/seo";
-import { Base44Scripts } from "base44:document";
 import appCss from "@/index.css?url";
 
 export const Route = createRootRoute({
@@ -68,7 +66,6 @@ function RootComponent() {
       <DirectionProvider dir="rtl">
       <AuthProvider>
         <PreferencesProvider>
-        <DemoAuthProvider>
         <CartProvider>
           <FavoritesProvider>
             <OrdersProvider>
@@ -79,7 +76,6 @@ function RootComponent() {
             </OrdersProvider>
           </FavoritesProvider>
         </CartProvider>
-        </DemoAuthProvider>
         </PreferencesProvider>
       </AuthProvider>
       </DirectionProvider>
@@ -97,7 +93,6 @@ function RootDocument({ children }) {
       {/* data-react-root: the builder's preview bridge looks for #root and falls back to this. */}
       <body data-react-root="true">
         {children}
-        <Base44Scripts />
         <Scripts />
       </body>
     </html>

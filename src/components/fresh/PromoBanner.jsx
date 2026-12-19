@@ -1,12 +1,13 @@
 import { Image } from "@/components/ui/image";
 import { useCardTilt } from "@/lib/useCardTilt";
+import { resolveMediaUrl } from "@/lib/mediaUrl";
 import seasonalCrateImg from "@/assets/images/promo_seasonal_crate_1797466097124.webp";
 
 // Renders the active promotion from the persistent Promotion entity, falling back
 // cleanly to our studio seasonal harvest photography instead of a flat icon.
 export function PromoBanner({ promotion }) {
   const p = promotion;
-  const imgSrc = p?.image || seasonalCrateImg;
+  const imgSrc = resolveMediaUrl(p?.image) || seasonalCrateImg;
   const { ref, onPointerMove, onPointerLeave } = useCardTilt(2.4);
 
   return (

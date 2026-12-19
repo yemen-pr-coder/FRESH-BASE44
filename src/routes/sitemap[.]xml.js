@@ -14,6 +14,7 @@ const STATIC_PATHS = [
   { path: "/shipping-policy", changefreq: "monthly", priority: "0.5" },
   { path: "/returns", changefreq: "monthly", priority: "0.5" },
   { path: "/payment-policy", changefreq: "monthly", priority: "0.5" },
+  { path: "/payments-soon", changefreq: "monthly", priority: "0.5" },
 ];
 
 export const Route = createFileRoute("/sitemap.xml")({

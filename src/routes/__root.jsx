@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { HeadContent, Outlet, Scripts, createRootRoute } from "@tanstack/react-router";
 import { DefaultCatchBoundary } from "@/components/DefaultCatchBoundary";
 import { NotFound } from "@/components/NotFound";
@@ -17,6 +18,8 @@ import {
   buildOrganizationJsonLd,
   buildWebsiteJsonLd,
 } from "@/lib/seo";
+import { getPublicSupabaseStorageConfig } from "@/lib/mediaUrl";
+import { initOptionalObservability } from "@/lib/observability";
 import appCss from "@/index.css?url";
 
 export const Route = createRootRoute({
@@ -39,6 +42,15 @@ export const Route = createRootRoute({
     links: [
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
+      ...(getPublicSupabaseStorageConfig().configured
+        ? [
+            {
+              rel: "preconnect",
+              href: getPublicSupabaseStorageConfig().url,
+              crossOrigin: "anonymous",
+            },
+          ]
+        : []),
       {
         rel: "stylesheet",
         href: "https://fonts.googleapis.com/css2?family=Cairo:wght@500;600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap",
@@ -53,6 +65,10 @@ export const Route = createRootRoute({
 });
 
 function RootComponent() {
+  useEffect(() => {
+    initOptionalObservability();
+  }, []);
+
   return (
     <ThemeProvider
       attribute="class"

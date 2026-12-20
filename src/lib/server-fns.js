@@ -22,6 +22,7 @@ import {
   getStoreEntities,
   getStoreSettingsRecord,
   hasPostgresDatabase,
+  invalidateStorefrontCache,
   listActiveCategories,
   listActiveProducts,
   listActivePromotionsRecord,
@@ -630,14 +631,18 @@ export const adminCreateProduct = createServerFn({ method: "POST" })
     }
     if (hasPostgresDatabase()) {
       const { pgAdminCreateProduct } = await import("@/lib/server/pgStore.server.ts");
-      return pgAdminCreateProduct(data, context.user?.id);
+      const created = await pgAdminCreateProduct(data, context.user?.id);
+      invalidateStorefrontCache("products");
+      return created;
     }
-    return getStoreEntities().Product.create({
+    const created = await getStoreEntities().Product.create({
       ...data,
       variantImages: data.variantImages || {},
       active: data.active ?? true,
       tags: data.tags || [],
     });
+    invalidateStorefrontCache("products");
+    return created;
   });
 
 export const adminUpdateProduct = createServerFn({ method: "POST" })
@@ -670,7 +675,9 @@ export const adminUpdateProduct = createServerFn({ method: "POST" })
           });
         }
       }
-      return pgAdminUpdateProduct(id, patch, context.user?.id);
+      const updated = await pgAdminUpdateProduct(id, patch, context.user?.id);
+      invalidateStorefrontCache("products");
+      return updated;
     }
 
     const entities = getStoreEntities();
@@ -692,7 +699,9 @@ export const adminUpdateProduct = createServerFn({ method: "POST" })
         throw Object.assign(new Error("بيانات المنتج غير صحيحة"), { status: 400, details: errors });
       }
     }
-    return entities.Product.update(id, patch);
+    const updated = await entities.Product.update(id, patch);
+    invalidateStorefrontCache("products");
+    return updated;
   });
 
 export const adminDeleteProduct = createServerFn({ method: "POST" })
@@ -701,9 +710,12 @@ export const adminDeleteProduct = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     if (hasPostgresDatabase()) {
       const { pgAdminDeleteProduct } = await import("@/lib/server/pgStore.server.ts");
-      return pgAdminDeleteProduct(data.id, context.user?.id);
+      const result = await pgAdminDeleteProduct(data.id, context.user?.id);
+      invalidateStorefrontCache("products");
+      return result;
     }
     await getStoreEntities().Product.delete(data.id);
+    invalidateStorefrontCache("products");
     return { ok: true };
   });
 
@@ -732,9 +744,13 @@ export const adminCreateCategory = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     if (hasPostgresDatabase()) {
       const { pgAdminCreateCategory } = await import("@/lib/server/pgStore.server.ts");
-      return pgAdminCreateCategory(data, context.user?.id);
+      const created = await pgAdminCreateCategory(data, context.user?.id);
+      invalidateStorefrontCache("categories");
+      return created;
     }
-    return getStoreEntities().Category.create({ ...data, active: data.active ?? true });
+    const created = await getStoreEntities().Category.create({ ...data, active: data.active ?? true });
+    invalidateStorefrontCache("categories");
+    return created;
   });
 
 export const adminUpdateCategory = createServerFn({ method: "POST" })
@@ -744,9 +760,15 @@ export const adminUpdateCategory = createServerFn({ method: "POST" })
     const { id, ...patch } = data;
     if (hasPostgresDatabase()) {
       const { pgAdminUpdateCategory } = await import("@/lib/server/pgStore.server.ts");
-      return pgAdminUpdateCategory(id, patch, context.user?.id);
+      const updated = await pgAdminUpdateCategory(id, patch, context.user?.id);
+      invalidateStorefrontCache("categories");
+      invalidateStorefrontCache("products");
+      return updated;
     }
-    return getStoreEntities().Category.update(id, patch);
+    const updated = await getStoreEntities().Category.update(id, patch);
+    invalidateStorefrontCache("categories");
+    invalidateStorefrontCache("products");
+    return updated;
   });
 
 export const adminDeleteCategory = createServerFn({ method: "POST" })
@@ -755,9 +777,14 @@ export const adminDeleteCategory = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     if (hasPostgresDatabase()) {
       const { pgAdminDeleteCategory } = await import("@/lib/server/pgStore.server.ts");
-      return pgAdminDeleteCategory(data.id, context.user?.id);
+      const result = await pgAdminDeleteCategory(data.id, context.user?.id);
+      invalidateStorefrontCache("categories");
+      invalidateStorefrontCache("products");
+      return result;
     }
     await getStoreEntities().Category.delete(data.id);
+    invalidateStorefrontCache("categories");
+    invalidateStorefrontCache("products");
     return { ok: true };
   });
 
@@ -941,9 +968,13 @@ export const adminCreatePromotion = createServerFn({ method: "POST" })
     }
     if (hasPostgresDatabase()) {
       const { pgAdminCreatePromotion } = await import("@/lib/server/pgStore.server.ts");
-      return pgAdminCreatePromotion(data, context.user?.id);
+      const created = await pgAdminCreatePromotion(data, context.user?.id);
+      invalidateStorefrontCache("promotions");
+      return created;
     }
-    return getStoreEntities().Promotion.create({ ...data, active: data.active ?? true });
+    const created = await getStoreEntities().Promotion.create({ ...data, active: data.active ?? true });
+    invalidateStorefrontCache("promotions");
+    return created;
   });
 
 export const adminUpdatePromotion = createServerFn({ method: "POST" })
@@ -959,9 +990,13 @@ export const adminUpdatePromotion = createServerFn({ method: "POST" })
     }
     if (hasPostgresDatabase()) {
       const { pgAdminUpdatePromotion } = await import("@/lib/server/pgStore.server.ts");
-      return pgAdminUpdatePromotion(id, patch, context.user?.id);
+      const updated = await pgAdminUpdatePromotion(id, patch, context.user?.id);
+      invalidateStorefrontCache("promotions");
+      return updated;
     }
-    return getStoreEntities().Promotion.update(id, patch);
+    const updated = await getStoreEntities().Promotion.update(id, patch);
+    invalidateStorefrontCache("promotions");
+    return updated;
   });
 
 export const adminDeletePromotion = createServerFn({ method: "POST" })
@@ -970,9 +1005,12 @@ export const adminDeletePromotion = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     if (hasPostgresDatabase()) {
       const { pgAdminDeletePromotion } = await import("@/lib/server/pgStore.server.ts");
-      return pgAdminDeletePromotion(data.id, context.user?.id);
+      const result = await pgAdminDeletePromotion(data.id, context.user?.id);
+      invalidateStorefrontCache("promotions");
+      return result;
     }
     await getStoreEntities().Promotion.delete(data.id);
+    invalidateStorefrontCache("promotions");
     return { ok: true };
   });
 
@@ -1003,14 +1041,19 @@ export const adminUpdateStoreSettings = createServerFn({ method: "POST" })
     }
     if (hasPostgresDatabase()) {
       const { pgAdminUpdateStoreSettings } = await import("@/lib/server/pgStore.server.ts");
-      return pgAdminUpdateStoreSettings(data, context.user?.id);
+      const updated = await pgAdminUpdateStoreSettings(data, context.user?.id);
+      invalidateStorefrontCache("storeSettings");
+      return updated;
     }
     const entities = getStoreEntities();
     const page = await entities.StoreSettings.filter({}, { sort: "-updated_date", limit: 1 });
     const existing = page.items?.[0];
     const payload = { ...data, updatedBy: context.user?.id || "" };
-    if (existing) return entities.StoreSettings.update(existing.id, payload);
-    return entities.StoreSettings.create(payload);
+    const updated = existing
+      ? await entities.StoreSettings.update(existing.id, payload)
+      : await entities.StoreSettings.create(payload);
+    invalidateStorefrontCache("storeSettings");
+    return updated;
   });
 
 // ---------------------------------------------------------------------------

@@ -2,6 +2,24 @@
 
 جميع التغييرات الجوهرية في منصة **FRESH** للتجارة الإلكترونية (فواكه وخضروات وورقيات طازجة) موثّقة في هذا الملف وفق منهجية Semantic Versioning.
 
+## [1.1.0] — 2026-12-19
+
+### تحسينات P3 التشغيلية والأداء
+- **تحسينات CDN للصور (`src/lib/mediaUrl.js`, `src/routes/api/media.$file.js`, `src/routes/__root.jsx`)**:
+  - تفعيل `preconnect` اختياري لنطاق Supabase Storage عند ضبط `VITE_SUPABASE_URL`.
+  - ترقية ترويسة `Cache-Control` لإعادة توجيه الوسائط (`/api/media/$file`) إلى `public, max-age=86400, s-maxage=31536000, stale-while-revalidate=604800`.
+  - إضافة الدالة `buildOptimizedMediaUrl` لدعم تحويلات الصور (`width`/`quality`/`format`) عند تفعيل `VITE_SUPABASE_IMAGE_TRANSFORM=true` (خطة Supabase Pro).
+- **النسخ الاحتياطي التلقائي عبر Vercel Cron (`vercel.json`, `src/routes/api/cron.backup.js`)**:
+  - جدولة مهمة يومية عند `03:00 UTC` عبر `GET /api/cron/backup` محمية بتوقيع `Authorization: Bearer <CRON_SECRET>` (`timingSafeEqual`).
+  - حفظ لقطة JSON تشغيلية في حاوية خاصة (`SUPABASE_BACKUP_BUCKET=backups`) مع استبعاد الحقول الحساسة (`users.password_hash`, `password_reset_tokens`, `rate_limits`) وتنظيف الرموز والسجلات المنتهية تلقائياً.
+- **المراقبة والتحليلات الاختيارية (`src/lib/monitoring.server.js`, `src/lib/observability.js`)**:
+  - دعم اختياري لـ **Sentry** (خادم ومتصفح عبر Sentry Envelope API دون اعتماديات ثقيلة) مع تنقيح تلقائي لكلمات المرور وروابط قاعدة البيانات ومفاتيح الجلسات.
+  - دعم اختياري لـ **Vercel Web Analytics** عبر `VITE_ENABLE_VERCEL_ANALYTICS=true` (`/ _vercel/insights/script.js`).
+- **الأداء والاستقرار**:
+  - إضافة ذاكرة تخزين مؤقت خادمية لمدة 30 ثانية (`storeRepo.js`) مع إبطال فوري عند التعديل من لوحة الإدارة و`staleTime: 30_000` في الموجه لتسريع التنقل داخل المتجر.
+  - إنشاء حاوية `products` العامة في Supabase Storage بحد أقصى 2MB وصيغ WebP/AVIF/PNG/JPEG فقط.
+  - توثيق إجراءات فشل النشر والاستعادة وإدارة الأدوار والمراقبة في `RUNBOOK.md`.
+
 ## [1.0.0] — 2026-12-19
 
 ### الإطلاق الأولي والتحسينات الإنتاجية (P0 + P1 + P2)

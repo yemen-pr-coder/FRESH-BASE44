@@ -96,3 +96,37 @@ export function resolveMediaUrl(value, options = {}) {
   }
   return s;
 }
+
+/**
+ * Returns a Supabase Storage CDN URL, optionally applying Image Transformations
+ * (width/quality/format) when `VITE_SUPABASE_IMAGE_TRANSFORM === "true"` (Pro plan+).
+ * Falls back to the standard cached public object URL on all other plans.
+ */
+export function buildOptimizedMediaUrl(value, options = {}) {
+  const baseUrl = resolveMediaUrl(value, options);
+  if (!baseUrl) return "";
+
+  const transformsEnabled = readPublicEnv("VITE_SUPABASE_IMAGE_TRANSFORM").toLowerCase() === "true";
+  if (!transformsEnabled) return baseUrl;
+
+  const marker = "/storage/v1/object/public/";
+  if (!baseUrl.includes(marker)) return baseUrl;
+
+  const width = Number(options.width);
+  const quality = Number(options.quality);
+  const params = new URLSearchParams();
+  if (Number.isFinite(width) && width >= 32 && width <= 2400) {
+    params.set("width", String(Math.round(width)));
+  }
+  if (Number.isFinite(quality) && quality >= 20 && quality <= 100) {
+    params.set("quality", String(Math.round(quality)));
+  }
+  if (options.format && ["origin", "webp", "avif"].includes(String(options.format))) {
+    params.set("format", String(options.format));
+  }
+
+  const qs = params.toString();
+  if (!qs) return baseUrl;
+  return `${baseUrl.replace(marker, "/storage/v1/render/image/public/")}?${qs}`;
+}
+

@@ -27,3 +27,7 @@
 - **قاعدة البيانات (PostgreSQL / Supabase):** تفعيل `ROW LEVEL SECURITY` وسحب صلاحيات `anon` و `authenticated` عن جميع الجداول، والوصول عبر استعلامات Drizzle ORM المعلّمة فقط.
 - **تخزين الوسائط:** التحقق من Magic Bytes، حد أقصى 2MB، وتسمية UUID خالية من المسارات المتداخلة (`Path Traversal`).
 - **بوابات الدفع (Moyasar / Tap):** تحقق إلزامي من تواقيع Webhook وحماية Idempotency لمنع المعالجة المكررة.
+- **النسخ الاحتياطي المجدول (`/api/cron/backup`):** محمي بمقارنة ثابتة الزمن (`timingSafeEqual`) عبر `Authorization: Bearer <CRON_SECRET>` (طول لا يقل عن 16 حرفاً)، ويغلق تلقائياً (`HTTP 503`) إذا لم يُضبط السر. تُحفظ اللقطات في حاوية **خاصة** (`public: false`) مع استبعاد `users.password_hash` و`password_reset_tokens` و`rate_limits`.
+- **المراقبة الاختيارية (Sentry / Analytics):** تنقيح تلقائي لقيم `DATABASE_URL` و`Authorization` وكلمات المرور والمفاتيح السرية قبل تسجيل الأخطاء أو إرسالها إلى Sentry، ولا تُفعّل أي أداة مراقبة إلا عند ضبط متغيراتها صراحةً.
+- **إفصاح المتغيرات البيئية:** تبقى جميع الأسرار (`DATABASE_URL`, `SESSION_SECRET`, `SUPABASE_SERVICE_ROLE_KEY`, `CRON_SECRET`, `SENTRY_DSN`, `RESEND_API_KEY`) على الخادم فقط ولا تُسبق أبداً بـ `VITE_`.
+

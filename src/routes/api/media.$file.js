@@ -29,7 +29,7 @@ export const Route = createFileRoute("/api/media/$file")({
             status: 302,
             headers: {
               Location: publicUrl,
-              "Cache-Control": "public, max-age=3600",
+              "Cache-Control": "public, max-age=86400, s-maxage=31536000, stale-while-revalidate=604800",
               "X-Content-Type-Options": "nosniff",
             },
           });

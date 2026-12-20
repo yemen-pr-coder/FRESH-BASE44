@@ -8,6 +8,48 @@ import { localEntities } from "@/lib/localStore";
 import { DEFAULT_STORE_SETTINGS } from "@/lib/adminValidation";
 import { sanitizeDbErrorMessage } from "@/lib/db/index.ts";
 
+const STOREFRONT_CACHE_TTL_MS = 30_000;
+const storefrontCache = new Map();
+const inFlightReads = new Map();
+
+export function invalidateStorefrontCache(key) {
+  if (key) {
+    storefrontCache.delete(key);
+    inFlightReads.delete(key);
+    return;
+  }
+  storefrontCache.clear();
+  inFlightReads.clear();
+}
+
+export function resetStorefrontCacheForTests() {
+  invalidateStorefrontCache();
+}
+
+async function readCachedPg(key, loader) {
+  const now = Date.now();
+  const cached = storefrontCache.get(key);
+  if (cached && now < cached.expiresAt) {
+    return cached.value;
+  }
+  const existing = inFlightReads.get(key);
+  if (existing) {
+    return existing;
+  }
+  const promise = loader()
+    .then((value) => {
+      if (value !== undefined) {
+        storefrontCache.set(key, { value, expiresAt: Date.now() + STOREFRONT_CACHE_TTL_MS });
+      }
+      return value;
+    })
+    .finally(() => {
+      inFlightReads.delete(key);
+    });
+  inFlightReads.set(key, promise);
+  return promise;
+}
+
 export function hasPostgresDatabase() {
   return Boolean(process.env.DATABASE_URL?.trim());
 }
@@ -15,13 +57,14 @@ export function hasPostgresDatabase() {
 export async function listActiveCategories() {
   if (hasPostgresDatabase()) {
     try {
-      const { getPostgresSchemaReadiness, pgListCategories } = await import(
-        "@/lib/server/pgStore.server.ts"
-      );
-      const readiness = await getPostgresSchemaReadiness();
-      if (readiness.coreReady) {
+      return await readCachedPg("categories", async () => {
+        const { getPostgresSchemaReadiness, pgListCategories } = await import(
+          "@/lib/server/pgStore.server.ts"
+        );
+        const readiness = await getPostgresSchemaReadiness();
+        if (!readiness.coreReady) return undefined;
         return await pgListCategories(true);
-      }
+      }) ?? (await localEntities.Category.filter({ active: true }, { sort: "sortOrder", limit: 100 })).items;
     } catch (err) {
       console.warn("PostgreSQL categories read fallback:", sanitizeDbErrorMessage(err));
     }
@@ -36,13 +79,14 @@ export async function listActiveCategories() {
 export async function listActiveProducts() {
   if (hasPostgresDatabase()) {
     try {
-      const { getPostgresSchemaReadiness, pgListProducts } = await import(
-        "@/lib/server/pgStore.server.ts"
-      );
-      const readiness = await getPostgresSchemaReadiness();
-      if (readiness.coreReady) {
+      return await readCachedPg("products", async () => {
+        const { getPostgresSchemaReadiness, pgListProducts } = await import(
+          "@/lib/server/pgStore.server.ts"
+        );
+        const readiness = await getPostgresSchemaReadiness();
+        if (!readiness.coreReady) return undefined;
         return await pgListProducts(true);
-      }
+      }) ?? (await localEntities.Product.filter({ active: true }, { sort: "name", limit: 500 })).items;
     } catch (err) {
       console.warn("PostgreSQL products read fallback:", sanitizeDbErrorMessage(err));
     }
@@ -56,6 +100,11 @@ export async function listActiveProducts() {
 
 export async function getActiveProductById(id) {
   if (hasPostgresDatabase()) {
+    const cachedProducts = storefrontCache.get("products");
+    if (cachedProducts && Date.now() < cachedProducts.expiresAt && Array.isArray(cachedProducts.value)) {
+      const hit = cachedProducts.value.find((p) => p.id === id);
+      if (hit) return hit;
+    }
     try {
       const { getPostgresSchemaReadiness, pgGetActiveProductById } = await import(
         "@/lib/server/pgStore.server.ts"
@@ -81,14 +130,16 @@ export async function getActiveProductById(id) {
 export async function getStoreSettingsRecord() {
   if (hasPostgresDatabase()) {
     try {
-      const { getPostgresSchemaReadiness, pgGetStoreSettings } = await import(
-        "@/lib/server/pgStore.server.ts"
-      );
-      const readiness = await getPostgresSchemaReadiness();
-      if (readiness.coreReady) {
+      const cached = await readCachedPg("storeSettings", async () => {
+        const { getPostgresSchemaReadiness, pgGetStoreSettings } = await import(
+          "@/lib/server/pgStore.server.ts"
+        );
+        const readiness = await getPostgresSchemaReadiness();
+        if (!readiness.coreReady) return undefined;
         const pgSettings = await pgGetStoreSettings();
-        if (pgSettings) return pgSettings;
-      }
+        return pgSettings || undefined;
+      });
+      if (cached) return cached;
     } catch (err) {
       console.warn("PostgreSQL settings fallback:", sanitizeDbErrorMessage(err));
     }
@@ -103,13 +154,14 @@ export async function getStoreSettingsRecord() {
 export async function listActivePromotionsRecord() {
   if (hasPostgresDatabase()) {
     try {
-      const { getPostgresSchemaReadiness, pgListPromotions } = await import(
-        "@/lib/server/pgStore.server.ts"
-      );
-      const readiness = await getPostgresSchemaReadiness();
-      if (readiness.coreReady && readiness.promotionsReady) {
+      return await readCachedPg("promotions", async () => {
+        const { getPostgresSchemaReadiness, pgListPromotions } = await import(
+          "@/lib/server/pgStore.server.ts"
+        );
+        const readiness = await getPostgresSchemaReadiness();
+        if (!readiness.coreReady || !readiness.promotionsReady) return undefined;
         return await pgListPromotions(true);
-      }
+      }) ?? (await localEntities.Promotion.filter({ active: true }, { sort: "-created_date", limit: 20 })).items;
     } catch (err) {
       console.warn("PostgreSQL promotions read fallback:", sanitizeDbErrorMessage(err));
     }

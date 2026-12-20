@@ -1,6 +1,5 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft, ShieldCheck, Snowflake, Sprout, Truck } from "lucide-react";
-import { useCardTilt } from "@/lib/useCardTilt";
 import heroHarvestImg from "@/assets/images/hero_orchard_harvest_1797466096872.webp";
 
 const TRUST = [
@@ -11,8 +10,6 @@ const TRUST = [
 ];
 
 export function HomeHero() {
-  const { ref, onPointerMove, onPointerLeave } = useCardTilt(3);
-
   return (
     <section
       className="fresh-hero -mx-4 rounded-none md:mx-0 md:rounded-2xl"
@@ -48,21 +45,15 @@ export function HomeHero() {
             </Link>
             <Link
               to="/search"
-              className="inline-flex h-12 items-center justify-center whitespace-nowrap rounded-pill border border-brand-foreground/30 bg-brand-foreground/10 px-6 text-sm font-bold text-brand-foreground backdrop-blur-sm transition-all duration-base ease-standard hover:border-brand-foreground/55 hover:bg-brand-foreground/20 active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-foreground"
+              className="inline-flex h-12 items-center justify-center whitespace-nowrap rounded-pill border border-brand-foreground/30 bg-brand-foreground/15 px-6 text-sm font-bold text-brand-foreground transition-all duration-base ease-standard hover:border-brand-foreground/55 hover:bg-brand-foreground/20 active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-foreground"
             >
               ابحث عن منتج
             </Link>
           </div>
         </div>
 
-        {/* Studio photography stage with subtle 3D depth */}
-        <div className="fresh-card-stage">
-          <div
-            ref={ref}
-            onPointerMove={onPointerMove}
-            onPointerLeave={onPointerLeave}
-            className="fresh-card-3d group relative h-full min-h-[220px] overflow-hidden rounded-xl border border-brand-foreground/15 bg-black/25 shadow-lg lg:min-h-[310px]"
-          >
+        {/* Studio photography frame */}
+        <div className="fresh-card-3d group relative h-full min-h-[220px] overflow-hidden rounded-xl border border-brand-foreground/15 bg-black/25 shadow-lg lg:min-h-[310px]">
           <img
             src={heroHarvestImg}
             alt="تشكيلة فواكه وخضروات FRESH الطازجة: برتقال، تفاح أخضر، رمان، تين وأوراق نعناع"
@@ -76,16 +67,15 @@ export function HomeHero() {
             aria-hidden="true"
             className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-transparent"
           />
-          <div className="fresh-float absolute inset-x-3 bottom-3 flex items-center justify-between gap-3 rounded-lg border border-white/15 bg-black/45 px-3.5 py-2.5 text-white backdrop-blur-md">
+          <div className="absolute inset-x-3 bottom-3 flex items-center justify-between gap-3 rounded-lg border border-white/15 bg-black/65 px-3.5 py-2.5 text-white">
             <div>
               <p className="text-xs font-bold">ضمان الجودة خلال 6 ساعات</p>
-              <p className="text-2xs text-white/75">استبدال فوري إذا لم يصلك بالدرجة المثالية</p>
+              <p className="text-2xs text-white/80">استبدال فوري إذا لم يصلك بالدرجة المثالية</p>
             </div>
             <span className="shrink-0 text-xs font-extrabold text-accent tabular-nums">
               2°–6°C
             </span>
           </div>
-        </div>
         </div>
       </div>
 

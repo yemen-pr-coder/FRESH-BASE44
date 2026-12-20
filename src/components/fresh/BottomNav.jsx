@@ -53,7 +53,7 @@ export function BottomNav() {
 
   return (
     <nav
-      className="fixed inset-x-0 bottom-0 z-nav border-t border-border bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
+      className="fixed inset-x-0 bottom-0 z-nav border-t border-border bg-card/98 pb-[env(safe-area-inset-bottom)] md:hidden"
       aria-label="التنقل السفلي"
     >
       <div className="mx-auto flex max-w-app items-stretch justify-around px-1">

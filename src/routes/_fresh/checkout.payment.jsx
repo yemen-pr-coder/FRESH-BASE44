@@ -14,7 +14,11 @@ import { toast } from "sonner";
 import { useCart } from "@/lib/cartContext";
 import { DELIVERY_SLOTS, useCheckout } from "@/lib/checkoutContext";
 import { useOrders } from "@/lib/ordersContext";
-import { placeOrder, getStoreSettings, getPaymentCapabilities } from "@/lib/server-fns";
+import { placeOrder } from "@/lib/server-fns";
+import {
+  paymentCapabilitiesQueryOptions,
+  storeSettingsQueryOptions,
+} from "@/lib/storefrontQueries";
 import { PAYMENT_METHODS } from "@/lib/demoData";
 import { formatSar } from "@/lib/money";
 import { resolveDeliveryFee } from "@/lib/storeRules";
@@ -33,10 +37,10 @@ export const Route = createFileRoute("/_fresh/checkout/payment")({
   head: () => ({
     meta: [{ title: "FRESH — طريقة الدفع" }, { name: "robots", content: "noindex, nofollow" }],
   }),
-  loader: async () => {
+  loader: async ({ context }) => {
     const [storeSettings, paymentCapabilities] = await Promise.all([
-      getStoreSettings(),
-      getPaymentCapabilities(),
+      context.queryClient.ensureQueryData(storeSettingsQueryOptions()),
+      context.queryClient.ensureQueryData(paymentCapabilitiesQueryOptions()),
     ]);
     return { storeSettings, paymentCapabilities };
   },

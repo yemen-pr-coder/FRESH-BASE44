@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 
 const CheckoutContext = createContext(null);
 const STORAGE_KEY = "fresh_guest_checkout_v1";
@@ -23,8 +23,10 @@ export function CheckoutProvider({ children }) {
   const [guestAddress, setGuestAddressState] = useState(DEFAULT_GUEST_ADDRESS);
   const [paymentMethodId, setPaymentMethodId] = useState("cash");
   const [hydrated, setHydrated] = useState(false);
+  const skipPersistRef = useRef(true);
 
   useEffect(() => {
+    skipPersistRef.current = true;
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
@@ -41,6 +43,10 @@ export function CheckoutProvider({ children }) {
 
   useEffect(() => {
     if (!hydrated) return;
+    if (skipPersistRef.current) {
+      skipPersistRef.current = false;
+      return;
+    }
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(guestAddress));
     } catch {

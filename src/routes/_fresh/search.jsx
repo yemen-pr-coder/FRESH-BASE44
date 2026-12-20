@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { Search, X } from "lucide-react";
-import { listCategories, listStorefrontProducts } from "@/lib/server-fns";
+import { ensureStorefrontCatalogData } from "@/lib/storefrontQueries";
 import { ProductGrid } from "@/components/fresh/ProductGrid";
 import { ProductGridSkeleton } from "@/components/fresh/ProductGridSkeleton";
 import { SubHeader } from "@/components/fresh/SubHeader";
@@ -24,13 +24,7 @@ export const Route = createFileRoute("/_fresh/search")({
   validateSearch: (search) => ({
     q: typeof search.q === "string" && search.q ? search.q : undefined,
   }),
-  loader: async () => {
-    const [products, categories] = await Promise.all([
-      listStorefrontProducts(),
-      listCategories(),
-    ]);
-    return { products, categories };
-  },
+  loader: ({ context }) => ensureStorefrontCatalogData(context.queryClient),
   pendingComponent: () => (
     <div className="pt-4">
       <ProductGridSkeleton />

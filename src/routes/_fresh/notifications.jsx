@@ -1,6 +1,10 @@
+import { useEffect } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Bell, Mail, Phone, MapPin, Tag, Package } from "lucide-react";
-import { getStoreSettings, listActivePromotions } from "@/lib/server-fns";
+import {
+  storeSettingsQueryOptions,
+  storefrontPromotionsQueryOptions,
+} from "@/lib/storefrontQueries";
 import { useOrders } from "@/lib/ordersContext";
 import { ORDER_STATUS_LABELS } from "@/components/fresh/StatusPill";
 import { formatDate } from "@/lib/dates";
@@ -15,10 +19,10 @@ export const Route = createFileRoute("/_fresh/notifications")({
       { name: "robots", content: "noindex, nofollow" },
     ],
   }),
-  loader: async () => {
+  loader: async ({ context }) => {
     const [storeSettings, promotions] = await Promise.all([
-      getStoreSettings(),
-      listActivePromotions(),
+      context.queryClient.ensureQueryData(storeSettingsQueryOptions()),
+      context.queryClient.ensureQueryData(storefrontPromotionsQueryOptions()),
     ]);
     return { storeSettings, promotions };
   },
@@ -28,7 +32,10 @@ export const Route = createFileRoute("/_fresh/notifications")({
 
 function NotificationsScreen() {
   const { storeSettings, promotions } = Route.useLoaderData();
-  const { orders } = useOrders();
+  const { orders, ensureOrdersLoaded } = useOrders();
+  useEffect(() => {
+    void ensureOrdersLoaded();
+  }, [ensureOrdersLoaded]);
   const recentOrders = (orders || []).slice(0, 3);
   const activePromos = (promotions || []).slice(0, 5);
 

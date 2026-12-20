@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { Package, Search, RefreshCw, Loader2 } from "lucide-react";
 import { useOrders } from "@/lib/ordersContext";
@@ -18,9 +18,13 @@ export const Route = createFileRoute("/_fresh/orders/")({
 });
 
 function OrdersScreen() {
-  const { orders, loading, error, refreshOrders, lookupGuestOrder } = useOrders();
+  const { orders, loading, error, refreshOrders, ensureOrdersLoaded, lookupGuestOrder } = useOrders();
   const { isAuthenticated, isLoadingAuth } = useAuth();
   const navigate = useNavigate();
+
+  useEffect(() => {
+    void ensureOrdersLoaded();
+  }, [ensureOrdersLoaded]);
 
   const [lookupCode, setLookupCode] = useState("");
   const [lookupPhone, setLookupPhone] = useState("");

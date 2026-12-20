@@ -2,6 +2,15 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { captureServerException, parseSentryDsn } from "@/lib/monitoring.server";
 import { buildOptimizedMediaUrl } from "@/lib/mediaUrl";
 import { runScheduledBackup } from "@/routes/api/cron.backup";
+import {
+  checkDatabaseConnection,
+  closeDb,
+  getDb,
+  resolveDbConnectionOptions,
+  withConnectTimeoutParam,
+  withDbRetry,
+  withTimeout,
+} from "@/lib/db/index.ts";
 
 const ORIG_ENV = {
   CRON_SECRET: process.env.CRON_SECRET,
@@ -91,5 +100,43 @@ describe("P3 Features: Cron Backup Auth, Sentry Redaction, and CDN Image URLs", 
     expect(transformedUrl).toBe(
       `https://proj.supabase.co/storage/v1/render/image/public/products/${samplePath}?width=400&quality=80&format=webp`,
     );
+  });
+
+  it("caches Drizzle DB on globalThis.__freshDbConnection with connect_timeout=5 and 1 ECONNRESET retry", async () => {
+    process.env.DATABASE_URL =
+      "postgresql://postgres.ref:pass@aws-0-us-east-1.pooler.supabase.com:6543/postgres?sslmode=require";
+
+    const opts = resolveDbConnectionOptions(process.env.DATABASE_URL);
+    expect(opts.isPooler).toBe(true);
+    expect(opts.connect_timeout).toBe(5);
+    expect(withConnectTimeoutParam(process.env.DATABASE_URL, 5)).toContain("connect_timeout=5");
+
+    const db1 = getDb();
+    const db2 = getDb();
+    expect(db1).toBe(db2);
+    expect(globalThis.__freshDbConnection?.db).toBe(db1);
+    await closeDb();
+    expect(globalThis.__freshDbConnection).toBeUndefined();
+
+    // Default withDbRetry performs 1 initial attempt + 1 retry (2 total) on ECONNRESET
+    const flaky = vi
+      .fn()
+      .mockRejectedValue(Object.assign(new Error("socket reset"), { code: "ECONNRESET" }));
+    await expect(withDbRetry(flaky, { baseDelayMs: 1 })).rejects.toThrow("socket reset");
+    expect(flaky).toHaveBeenCalledTimes(2);
+
+    // withTimeout fails fast instead of hanging until 504
+    await expect(
+      withTimeout(() => new Promise(() => {}), 25, "Query timed out"),
+    ).rejects.toThrow("Query timed out");
+
+    // checkDatabaseConnection handles transient ECONNRESET via single retry
+    const exec = vi
+      .fn()
+      .mockRejectedValueOnce(Object.assign(new Error("reset"), { code: "ECONNRESET" }))
+      .mockResolvedValueOnce([{ ok: 1 }]);
+    const health = await checkDatabaseConnection({ execute: exec });
+    expect(health.ok).toBe(true);
+    expect(exec).toHaveBeenCalledTimes(2);
   });
 });

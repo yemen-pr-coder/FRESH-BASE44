@@ -3,7 +3,7 @@
 // verify credentials or contact a server. A future Django REST auth layer will
 // replace this with secure token-based authentication.
 
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 
 const DemoAuthContext = createContext(null);
 const STORAGE_KEY = "fresh_demo_user_v1";
@@ -11,8 +11,10 @@ const STORAGE_KEY = "fresh_demo_user_v1";
 export function DemoAuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [hydrated, setHydrated] = useState(false);
+  const skipPersistRef = useRef(true);
 
   useEffect(() => {
+    skipPersistRef.current = true;
     try {
       setUser(JSON.parse(localStorage.getItem(STORAGE_KEY)) || null);
     } catch {
@@ -23,6 +25,10 @@ export function DemoAuthProvider({ children }) {
 
   useEffect(() => {
     if (!hydrated) return;
+    if (skipPersistRef.current) {
+      skipPersistRef.current = false;
+      return;
+    }
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(user));
     } catch {

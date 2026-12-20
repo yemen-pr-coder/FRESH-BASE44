@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useReducer, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { lineTotalHalalas } from "@/lib/money";
 import { computeSubtotal, computeDeliveryFee, computeTotal } from "@/lib/cartUtils";
 
@@ -47,14 +47,20 @@ function reducer(state, action) {
 export function CartProvider({ children }) {
   const [items, dispatch] = useReducer(reducer, []);
   const [hydrated, setHydrated] = useState(false);
+  const skipPersistRef = useRef(true);
 
   useEffect(() => {
+    skipPersistRef.current = true;
     dispatch({ type: "hydrate", items: loadStoredCart() });
     setHydrated(true);
   }, []);
 
   useEffect(() => {
     if (!hydrated) return;
+    if (skipPersistRef.current) {
+      skipPersistRef.current = false;
+      return;
+    }
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
     } catch {

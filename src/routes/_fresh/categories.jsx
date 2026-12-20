@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { LayoutGrid } from "lucide-react";
-import { listCategories, listStorefrontProducts } from "@/lib/server-fns";
+import { ensureStorefrontCatalogData } from "@/lib/storefrontQueries";
 import { SubHeader } from "@/components/fresh/SubHeader";
 import { CategoryTile } from "@/components/fresh/CategoryTile";
 import { EmptyState } from "@/components/fresh/EmptyState";
@@ -20,13 +20,7 @@ export const Route = createFileRoute("/_fresh/categories")({
         { name: "الفئات", path: "/categories" },
       ]),
     }),
-  loader: async () => {
-    const [categories, products] = await Promise.all([
-      listCategories(),
-      listStorefrontProducts(),
-    ]);
-    return { categories, products };
-  },
+  loader: ({ context }) => ensureStorefrontCatalogData(context.queryClient),
   pendingComponent: () => (
     <div className="pt-4">
       <ProductGridSkeleton count={3} className="sm:grid-cols-2 lg:grid-cols-3" />

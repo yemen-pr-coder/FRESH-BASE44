@@ -6,7 +6,7 @@ export function StickyActionBar({ children, className }) {
   return (
     <div
       className={cn(
-        "fixed inset-x-0 bottom-[calc(64px+env(safe-area-inset-bottom))] z-nav border-t border-border bg-card/95 backdrop-blur md:bottom-0",
+        "fixed inset-x-0 bottom-[calc(64px+env(safe-area-inset-bottom))] z-nav border-t border-border bg-card/98 md:bottom-0",
         className
       )}
     >

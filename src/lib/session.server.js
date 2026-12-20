@@ -237,15 +237,19 @@ async function validateSessionUserAgainstDb(tokenUser, { nowMs = Date.now(), fet
     if (fetchUserState) {
       row = await fetchUserState(userId);
     } else {
-      const { getDb, withDbRetry } = await import("@/lib/db/index.ts");
+      const { getDb, withDbRetry, withTimeout } = await import("@/lib/db/index.ts");
       const { users } = await import("@/lib/db/schema.ts");
       const db = getDb();
-      const rows = await withDbRetry(() =>
-        db
-          .select({ id: users.id, role: users.role, isActive: users.isActive })
-          .from(users)
-          .where(eq(users.id, userId))
-          .limit(1),
+      const rows = await withTimeout(
+        withDbRetry(() =>
+          db
+            .select({ id: users.id, role: users.role, isActive: users.isActive })
+            .from(users)
+            .where(eq(users.id, userId))
+            .limit(1),
+        ),
+        3000,
+        "Session user validation query timed out after 3000ms",
       );
       row = rows[0] || null;
     }

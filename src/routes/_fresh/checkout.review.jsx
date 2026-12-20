@@ -3,7 +3,7 @@ import { MapPin, ShoppingBag } from "lucide-react";
 import { useCart } from "@/lib/cartContext";
 import { DELIVERY_SLOTS, useCheckout } from "@/lib/checkoutContext";
 import { formatSar } from "@/lib/money";
-import { getStoreSettings } from "@/lib/server-fns";
+import { storeSettingsQueryOptions } from "@/lib/storefrontQueries";
 import { resolveDeliveryFee } from "@/lib/storeRules";
 import { SubHeader } from "@/components/fresh/SubHeader";
 import { CheckoutSteps } from "@/components/fresh/CheckoutSteps";
@@ -17,7 +17,9 @@ export const Route = createFileRoute("/_fresh/checkout/review")({
   head: () => ({
     meta: [{ title: "FRESH — مراجعة الطلب" }, { name: "robots", content: "noindex, nofollow" }],
   }),
-  loader: async () => ({ storeSettings: await getStoreSettings() }),
+  loader: async ({ context }) => ({
+    storeSettings: await context.queryClient.ensureQueryData(storeSettingsQueryOptions()),
+  }),
   errorComponent: PageError,
   component: CheckoutReviewScreen,
 });

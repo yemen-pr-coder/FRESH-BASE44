@@ -2,7 +2,7 @@ import { useState } from "react";
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { Heart, ShoppingBag, CheckCircle2, XCircle } from "lucide-react";
 import { ProductImage } from "@/components/fresh/ProductImage";
-import { getProduct, listStorefrontProducts } from "@/lib/server-fns";
+import { ensureStorefrontProductDetail } from "@/lib/storefrontQueries";
 import { useCart } from "@/lib/cartContext";
 import { useFavorites } from "@/lib/favoritesContext";
 import { formatSar, lineTotalHalalas } from "@/lib/money";
@@ -55,13 +55,10 @@ export const Route = createFileRoute("/_fresh/product/$productId")({
       ],
     });
   },
-  loader: async ({ params }) => {
-    const [product, products] = await Promise.all([
-      getProduct({ data: { id: params.productId } }),
-      listStorefrontProducts(),
-    ]);
-    if (!product) throw notFound();
-    return { product, products };
+  loader: async ({ context, params }) => {
+    const data = await ensureStorefrontProductDetail(context.queryClient, params.productId);
+    if (!data?.product) throw notFound();
+    return data;
   },
   errorComponent: PageError,
   component: ProductDetailsScreen,
@@ -141,7 +138,7 @@ function ProductDetailsScreen() {
             onClick={() => toggleFav(product.id)}
             aria-label={fav ? "إزالة من المفضلة" : "إضافة للمفضلة"}
             aria-pressed={fav}
-            className="absolute end-3 top-3 grid h-11 w-11 place-items-center rounded-pill bg-card/90 text-muted-foreground shadow-sm backdrop-blur transition active:scale-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-action"
+            className="absolute end-3 top-3 grid h-11 w-11 place-items-center rounded-pill bg-card/95 text-muted-foreground shadow-sm transition active:scale-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-action"
           >
             <Heart
               size={20}

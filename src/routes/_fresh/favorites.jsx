@@ -1,7 +1,8 @@
 import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
 import { Heart } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useFavorites } from "@/lib/favoritesContext";
-import { listStorefrontProducts } from "@/lib/server-fns";
+import { storefrontProductsQueryOptions } from "@/lib/storefrontQueries";
 import { ProductGrid } from "@/components/fresh/ProductGrid";
 import { ProductGridSkeleton } from "@/components/fresh/ProductGridSkeleton";
 import { SubHeader } from "@/components/fresh/SubHeader";
@@ -15,7 +16,9 @@ export const Route = createFileRoute("/_fresh/favorites")({
   head: () => ({
     meta: [{ title: "FRESH — المفضلة" }, { name: "robots", content: "noindex, nofollow" }],
   }),
-  loader: async () => ({ products: await listStorefrontProducts() }),
+  loader: async ({ context }) => ({
+    products: await context.queryClient.ensureQueryData(storefrontProductsQueryOptions()),
+  }),
   pendingComponent: () => (
     <div className="pt-4">
       <ProductGridSkeleton />
@@ -27,11 +30,13 @@ export const Route = createFileRoute("/_fresh/favorites")({
 
 function FavoritesScreen() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const { favIds } = useFavorites();
   const { products } = Route.useLoaderData();
   const favSet = new Set(favIds);
   const items = products.filter((p) => favSet.has(p.id));
   const { pull, refreshing } = usePullToRefresh(async () => {
+    await queryClient.invalidateQueries({ queryKey: ["storefront", "products"] });
     await router.invalidate();
   });
 

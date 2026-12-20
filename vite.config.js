@@ -68,7 +68,14 @@ export default defineConfig(({ command }) => ({
           }),
     }),
     // Nitro مع Preset Vercel لتوليد Build Output API v3 (.vercel/output) تلقائياً.
-    nitro({ preset: "vercel" }),
+    nitro({
+      preset: "vercel",
+      vercel: {
+        functions: {
+          maxDuration: 30,
+        },
+      },
+    }),
     // محول React JSX الرسمي.
     react(),
   ],

@@ -11,12 +11,14 @@ import { Button } from "@/components/ui/button";
 import { usePreferences } from "@/lib/preferencesContext";
 import { useAuth } from "@/lib/AuthContext";
 import { canManageStoreSettings } from "@/lib/adminValidation";
-import { getStoreSettings } from "@/lib/server-fns";
+import { storeSettingsQueryOptions } from "@/lib/storefrontQueries";
 
 export const Route = createFileRoute("/_fresh/settings")({
   ssr: false,
   head: () => ({ meta: [{ title: "FRESH — الإعدادات" }, { name: "robots", content: "noindex, nofollow" }] }),
-  loader: async () => ({ storeSettings: await getStoreSettings() }),
+  loader: async ({ context }) => ({
+    storeSettings: await context.queryClient.ensureQueryData(storeSettingsQueryOptions()),
+  }),
   component: SettingsScreen,
 });
 

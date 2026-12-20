@@ -1,8 +1,7 @@
-import { useEffect } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
 import { HeadContent, Outlet, Scripts, createRootRoute } from "@tanstack/react-router";
 import { DefaultCatchBoundary } from "@/components/DefaultCatchBoundary";
 import { NotFound } from "@/components/NotFound";
-import { Toaster } from "@/components/ui/sonner";
 import { ThemeProvider } from "next-themes";
 import { DirectionProvider } from "@radix-ui/react-direction";
 import { AuthProvider } from "@/lib/AuthContext";
@@ -21,6 +20,10 @@ import {
 import { getPublicSupabaseStorageConfig } from "@/lib/mediaUrl";
 import { initOptionalObservability } from "@/lib/observability";
 import appCss from "@/index.css?url";
+
+const LazyToaster = lazy(() =>
+  import("@/components/ui/sonner").then((m) => ({ default: m.Toaster })),
+);
 
 export const Route = createRootRoute({
   // Per-page <title>/meta come from each route's head(); this is the shared base.
@@ -65,7 +68,10 @@ export const Route = createRootRoute({
 });
 
 function RootComponent() {
+  const [hydrated, setHydrated] = useState(false);
+
   useEffect(() => {
+    setHydrated(true);
     initOptionalObservability();
   }, []);
 
@@ -87,7 +93,11 @@ function RootComponent() {
             <OrdersProvider>
               <CheckoutProvider>
                 <Outlet />
-                <Toaster />
+                {hydrated && (
+                  <Suspense fallback={null}>
+                    <LazyToaster />
+                  </Suspense>
+                )}
               </CheckoutProvider>
             </OrdersProvider>
           </FavoritesProvider>

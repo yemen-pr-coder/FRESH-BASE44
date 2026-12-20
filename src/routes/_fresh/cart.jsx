@@ -4,7 +4,7 @@ import { Trash2, ShoppingBag } from "lucide-react";
 import { useCart } from "@/lib/cartContext";
 import { formatSar } from "@/lib/money";
 import { resolveDeliveryFee } from "@/lib/storeRules";
-import { getStoreSettings } from "@/lib/server-fns";
+import { storeSettingsQueryOptions } from "@/lib/storefrontQueries";
 import { SubHeader } from "@/components/fresh/SubHeader";
 import { QuantityStepper } from "@/components/fresh/QuantityStepper";
 import { CartSummary } from "@/components/fresh/CartSummary";
@@ -28,7 +28,9 @@ export const Route = createFileRoute("/_fresh/cart")({
   head: () => ({
     meta: [{ title: "FRESH — السلة" }, { name: "robots", content: "noindex, nofollow" }],
   }),
-  loader: async () => ({ storeSettings: await getStoreSettings() }),
+  loader: async ({ context }) => ({
+    storeSettings: await context.queryClient.ensureQueryData(storeSettingsQueryOptions()),
+  }),
   errorComponent: PageError,
   component: CartScreen,
 });

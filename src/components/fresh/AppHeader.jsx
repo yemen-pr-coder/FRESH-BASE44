@@ -1,11 +1,14 @@
-import { useState } from "react";
+import { Suspense, lazy, useState } from "react";
 import { Link, useLocation } from "@tanstack/react-router";
 import { Bell, Menu, ShoppingBag, User } from "lucide-react";
 import { BrandLogo } from "@/components/fresh/BrandLogo";
 import { HeaderSearch } from "@/components/fresh/HeaderSearch";
-import { MobileMenu } from "@/components/fresh/MobileMenu";
 import { useCart } from "@/lib/cartContext";
 import { cn } from "@/lib/utils";
+
+const LazyMobileMenu = lazy(() =>
+  import("@/components/fresh/MobileMenu").then((m) => ({ default: m.MobileMenu })),
+);
 
 const NAV = [
   { to: "/", label: "الرئيسية" },
@@ -21,9 +24,15 @@ export function AppHeader() {
   const { pathname } = useLocation();
   const { itemCount } = useCart();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [menuMounted, setMenuMounted] = useState(false);
+
+  const openMenu = () => {
+    setMenuMounted(true);
+    setMenuOpen(true);
+  };
 
   return (
-    <header className="sticky top-0 z-header border-b border-border/80 bg-background/85 pt-[env(safe-area-inset-top)] backdrop-blur-md supports-[backdrop-filter]:bg-background/75">
+    <header className="sticky top-0 z-header border-b border-border/80 bg-background/95 pt-[env(safe-area-inset-top)]">
       <div className="mx-auto w-full max-w-wide px-3 sm:px-4 md:px-6">
         <div className="flex h-16 items-center gap-2 sm:gap-4 md:gap-8">
           <Link
@@ -77,7 +86,7 @@ export function AppHeader() {
             </Link>
             <button
               type="button"
-              onClick={() => setMenuOpen(true)}
+              onClick={openMenu}
               aria-label="القائمة"
               className={cn(iconButton, "md:hidden")}
             >
@@ -91,7 +100,11 @@ export function AppHeader() {
         </div>
       </div>
 
-      <MobileMenu open={menuOpen} onOpenChange={setMenuOpen} />
+      {menuMounted && (
+        <Suspense fallback={null}>
+          <LazyMobileMenu open={menuOpen} onOpenChange={setMenuOpen} />
+        </Suspense>
+      )}
     </header>
   );
 }

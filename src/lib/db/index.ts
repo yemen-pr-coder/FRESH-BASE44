@@ -39,8 +39,14 @@ const TRANSIENT_NODE_CODES = new Set([
   "CONNECTION_ENDED",
 ]);
 
-let cachedSql: Sql | null = null;
-let cachedDb: Database | null = null;
+export interface GlobalDbConnectionCache {
+  sql: Sql | null;
+  db: Database | null;
+}
+
+const globalForDb = globalThis as typeof globalThis & {
+  __freshDbConnection?: GlobalDbConnectionCache;
+};
 
 export function getPgErrorCode(err: unknown): string {
   if (!err || typeof err !== "object") return "";
@@ -72,6 +78,7 @@ export function sanitizeDbErrorMessage(err: unknown): string {
  * Inspects DATABASE_URL and derives Serverless-safe PostgreSQL pooler & TLS defaults:
  * - Detects Supabase Transaction Pooler (port 6543 / pooler host / pgbouncer=true)
  * - Caps concurrent connections per Vercel Serverless worker (`max: 3` for pooler)
+ * - Sets `connect_timeout: 5` seconds so unreachable DBs fail fast instead of 504
  * - Keeps `prepare: false` for Supavisor / PgBouncer transaction mode compatibility
  * - Enables TLS (`ssl: "require"`) for cloud hosts (Supabase / Neon) unless explicitly disabled
  */
@@ -120,10 +127,26 @@ export function resolveDbConnectionOptions(connectionString: string): DbConnecti
     prepare: false,
     max: isPooler ? 3 : 10,
     idle_timeout: isPooler ? 10 : 20,
-    connect_timeout: 10,
+    connect_timeout: 5,
     max_lifetime: isPooler ? 300 : 900,
     ...(ssl !== undefined ? { ssl } : {}),
   };
+}
+
+/**
+ * Ensures `connect_timeout=5` is present in the PostgreSQL connection URL
+ * when not already specified, without altering credentials or other parameters.
+ */
+export function withConnectTimeoutParam(connectionString: string, timeoutSeconds = 5): string {
+  try {
+    const parsed = new URL(connectionString);
+    if (!parsed.searchParams.has("connect_timeout")) {
+      parsed.searchParams.set("connect_timeout", String(timeoutSeconds));
+    }
+    return parsed.toString();
+  } catch {
+    return connectionString;
+  }
 }
 
 export function isTransientDbError(err: unknown): boolean {
@@ -137,9 +160,37 @@ export function isTransientDbError(err: unknown): boolean {
   return /ECONNRESET|ETIMEDOUT|CONNECT_TIMEOUT|Connection terminated unexpectedly/i.test(msg);
 }
 
+/**
+ * Races an async database operation against a strict deadline so Serverless
+ * routes degrade gracefully instead of hitting a 504 Gateway Timeout.
+ */
+export async function withTimeout<T>(
+  operation: Promise<T> | (() => Promise<T>),
+  timeoutMs: number,
+  message = "Database operation timed out",
+): Promise<T> {
+  const promise = typeof operation === "function" ? operation() : operation;
+  // Prevent unhandled rejection if the underlying driver rejects after timeout fires
+  promise.catch(() => {});
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          reject(Object.assign(new Error(message), { code: "ETIMEDOUT" }));
+        }, timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
+
 export async function withDbRetry<T>(
   operation: () => Promise<T>,
-  { maxAttempts = 3, baseDelayMs = 150 }: { maxAttempts?: number; baseDelayMs?: number } = {},
+  { maxAttempts = 2, baseDelayMs = 100 }: { maxAttempts?: number; baseDelayMs?: number } = {},
 ): Promise<T> {
   let lastError: unknown;
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
@@ -157,19 +208,22 @@ export async function withDbRetry<T>(
 }
 
 /**
- * Returns a singleton PostgreSQL Drizzle client configured for external
- * PostgreSQL providers (Supabase Transaction Pooler 6543, Session Pooler, Direct 5432, or Neon).
+ * Returns a global singleton PostgreSQL Drizzle client (`globalThis.__freshDbConnection`)
+ * configured for external PostgreSQL providers (Supabase Transaction Pooler 6543, Session Pooler, Direct 5432, or Neon).
  */
 export function getDb(): Database {
-  if (cachedDb) return cachedDb;
+  if (globalForDb.__freshDbConnection?.db) {
+    return globalForDb.__freshDbConnection.db;
+  }
 
-  const connectionString = process.env.DATABASE_URL?.trim();
-  if (!connectionString) {
+  const rawConnectionString = process.env.DATABASE_URL?.trim();
+  if (!rawConnectionString) {
     throw new Error("DATABASE_URL environment variable is not configured.");
   }
 
+  const connectionString = withConnectTimeoutParam(rawConnectionString, 5);
   const opts = resolveDbConnectionOptions(connectionString);
-  cachedSql = postgres(connectionString, {
+  const sqlClient = postgres(connectionString, {
     prepare: opts.prepare,
     max: opts.max,
     idle_timeout: opts.idle_timeout,
@@ -178,8 +232,9 @@ export function getDb(): Database {
     ...(opts.ssl !== undefined ? { ssl: opts.ssl } : {}),
   });
 
-  cachedDb = drizzle(cachedSql, { schema });
-  return cachedDb;
+  const dbInstance = drizzle(sqlClient, { schema });
+  globalForDb.__freshDbConnection = { sql: sqlClient, db: dbInstance };
+  return dbInstance;
 }
 
 export async function checkDatabaseConnection(dbInstance?: {
@@ -187,16 +242,20 @@ export async function checkDatabaseConnection(dbInstance?: {
 }): Promise<{ ok: true; latencyMs: number }> {
   const client = dbInstance ?? getDb();
   const startedAt = Date.now();
-  await withDbRetry(() => client.execute(sql`SELECT 1`));
+  await withTimeout(
+    withDbRetry(() => client.execute(sql`SELECT 1`), { maxAttempts: 2, baseDelayMs: 100 }),
+    3000,
+    "Database health check (SELECT 1) timed out after 3000ms",
+  );
   return { ok: true, latencyMs: Date.now() - startedAt };
 }
 
 export async function closeDb(): Promise<void> {
-  if (cachedSql) {
-    await cachedSql.end({ timeout: 5 });
-    cachedSql = null;
-    cachedDb = null;
+  const cached = globalForDb.__freshDbConnection;
+  if (cached?.sql) {
+    await cached.sql.end({ timeout: 5 });
   }
+  globalForDb.__freshDbConnection = undefined;
 }
 
 export { schema };

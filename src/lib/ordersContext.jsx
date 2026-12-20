@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useAuth } from "@/lib/AuthContext";
 import {
@@ -51,16 +51,29 @@ export function OrdersProvider({ children }) {
   const [hydrated, setHydrated] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const lastFetchedAtRef = useRef(0);
+  const inFlightRefreshRef = useRef(null);
+  const skipPersistRef = useRef(true);
 
   useEffect(() => {
+    skipPersistRef.current = true;
     setTrackedRefs(loadTrackedRefs());
     setHydrated(true);
   }, []);
 
   useEffect(() => {
     if (!hydrated) return;
+    if (skipPersistRef.current) {
+      skipPersistRef.current = false;
+      return;
+    }
     saveTrackedRefs(trackedRefs);
   }, [trackedRefs, hydrated]);
+
+  // Reset cached order freshness when auth identity changes
+  useEffect(() => {
+    lastFetchedAtRef.current = 0;
+  }, [isAuthenticated, user?.id]);
 
   const upsertOrderInState = useCallback((nextOrder) => {
     if (!nextOrder) return;
@@ -100,52 +113,68 @@ export function OrdersProvider({ children }) {
 
   const refreshOrders = useCallback(async () => {
     if (!hydrated || isLoadingAuth) return [];
-    setLoading(true);
-    setError("");
-    try {
-      if (isAuthenticated) {
-        const serverOrders = await listMyOrdersFn();
-        const safeList = Array.isArray(serverOrders) ? serverOrders : [];
-        // Also merge any recently tracked guest orders from this device if not already in user list
-        let combined = safeList;
-        if (trackedRefs.length > 0) {
-          const guestMatched = await trackBatchFn({ data: { refs: trackedRefs } }).catch(() => []);
-          if (Array.isArray(guestMatched) && guestMatched.length > 0) {
-            const seenCodes = new Set(combined.map((o) => String(o.code || "").toUpperCase()));
-            for (const g of guestMatched) {
-              const codeKey = String(g.code || "").toUpperCase();
-              if (!seenCodes.has(codeKey)) {
-                combined = [...combined, g];
-                seenCodes.add(codeKey);
+    if (inFlightRefreshRef.current) return inFlightRefreshRef.current;
+
+    const task = (async () => {
+      setLoading(true);
+      setError("");
+      try {
+        if (isAuthenticated) {
+          const serverOrders = await listMyOrdersFn();
+          const safeList = Array.isArray(serverOrders) ? serverOrders : [];
+          let combined = safeList;
+          if (trackedRefs.length > 0) {
+            const guestMatched = await trackBatchFn({ data: { refs: trackedRefs } }).catch(() => []);
+            if (Array.isArray(guestMatched) && guestMatched.length > 0) {
+              const seenCodes = new Set(combined.map((o) => String(o.code || "").toUpperCase()));
+              for (const g of guestMatched) {
+                const codeKey = String(g.code || "").toUpperCase();
+                if (!seenCodes.has(codeKey)) {
+                  combined = [...combined, g];
+                  seenCodes.add(codeKey);
+                }
               }
             }
           }
+          setOrders(combined);
+          lastFetchedAtRef.current = Date.now();
+          return combined;
         }
-        setOrders(combined);
-        return combined;
-      }
 
-      if (trackedRefs.length === 0) {
-        setOrders([]);
+        if (trackedRefs.length === 0) {
+          setOrders([]);
+          lastFetchedAtRef.current = Date.now();
+          return [];
+        }
+
+        const fetched = await trackBatchFn({ data: { refs: trackedRefs } });
+        const safeList = Array.isArray(fetched) ? fetched : [];
+        setOrders(safeList);
+        lastFetchedAtRef.current = Date.now();
+        return safeList;
+      } catch (err) {
+        setError(err?.message || "تعذر تحديث الطلبات من الخادم");
         return [];
+      } finally {
+        setLoading(false);
+        inFlightRefreshRef.current = null;
       }
+    })();
 
-      const fetched = await trackBatchFn({ data: { refs: trackedRefs } });
-      const safeList = Array.isArray(fetched) ? fetched : [];
-      setOrders(safeList);
-      return safeList;
-    } catch (err) {
-      setError(err?.message || "تعذر تحديث الطلبات من الخادم");
-      return [];
-    } finally {
-      setLoading(false);
-    }
+    inFlightRefreshRef.current = task;
+    return task;
   }, [hydrated, isLoadingAuth, isAuthenticated, listMyOrdersFn, trackBatchFn, trackedRefs]);
 
-  useEffect(() => {
-    if (!hydrated || isLoadingAuth) return;
-    void refreshOrders();
-  }, [hydrated, isLoadingAuth, isAuthenticated, user?.id, refreshOrders]);
+  const ensureOrdersLoaded = useCallback(
+    async (maxAgeMs = 30_000) => {
+      if (!hydrated || isLoadingAuth) return orders;
+      if (lastFetchedAtRef.current > 0 && Date.now() - lastFetchedAtRef.current < maxAgeMs) {
+        return orders;
+      }
+      return refreshOrders();
+    },
+    [hydrated, isLoadingAuth, orders, refreshOrders],
+  );
 
   const lookupGuestOrder = useCallback(
     async (code, phone) => {
@@ -213,6 +242,7 @@ export function OrdersProvider({ children }) {
       getById,
       rememberOrder,
       refreshOrders,
+      ensureOrdersLoaded,
       lookupGuestOrder,
       fetchOrderDetail,
     }),
@@ -224,6 +254,7 @@ export function OrdersProvider({ children }) {
       getById,
       rememberOrder,
       refreshOrders,
+      ensureOrdersLoaded,
       lookupGuestOrder,
       fetchOrderDetail,
     ],

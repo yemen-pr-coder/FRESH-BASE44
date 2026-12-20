@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 
 const FavoritesContext = createContext(null);
 const STORAGE_KEY = "fresh_favorites_v1";
@@ -6,8 +6,10 @@ const STORAGE_KEY = "fresh_favorites_v1";
 export function FavoritesProvider({ children }) {
   const [ids, setIds] = useState(() => new Set());
   const [hydrated, setHydrated] = useState(false);
+  const skipPersistRef = useRef(true);
 
   useEffect(() => {
+    skipPersistRef.current = true;
     try {
       const stored = JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
       if (Array.isArray(stored)) setIds(new Set(stored));
@@ -19,6 +21,10 @@ export function FavoritesProvider({ children }) {
 
   useEffect(() => {
     if (!hydrated) return;
+    if (skipPersistRef.current) {
+      skipPersistRef.current = false;
+      return;
+    }
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify([...ids]));
     } catch {

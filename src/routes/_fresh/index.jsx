@@ -1,4 +1,5 @@
 import { createFileRoute, useRouter } from "@tanstack/react-router";
+import { useQueryClient } from "@tanstack/react-query";
 import { HomeHero } from "@/components/fresh/HomeHero";
 import { CategoryTile } from "@/components/fresh/CategoryTile";
 import { SectionHeader } from "@/components/fresh/SectionHeader";
@@ -11,11 +12,22 @@ import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { RefreshIndicator } from "@/components/fresh/RefreshIndicator";
 import { PUBLIC_CACHE_HEADERS, SITE_DEFAULT_DESCRIPTION, SITE_DEFAULT_TITLE, buildSeoHead } from "@/lib/seo";
 import {
-  listStorefrontProducts,
-  listCategories,
-  listActivePromotions,
-  getStoreSettings,
-} from "@/lib/server-fns";
+  buildFallbackCategories,
+  buildFallbackProducts,
+  buildFallbackPromotions,
+  buildFallbackStoreSettings,
+  ensureStorefrontHomeData,
+  withStorefrontTimeout,
+} from "@/lib/storefrontQueries";
+
+function buildFallbackHomeData() {
+  return {
+    products: buildFallbackProducts(),
+    categories: buildFallbackCategories(),
+    promotions: buildFallbackPromotions(),
+    storeSettings: buildFallbackStoreSettings(),
+  };
+}
 
 export const Route = createFileRoute("/_fresh/")({
   headers: () => PUBLIC_CACHE_HEADERS,
@@ -25,14 +37,16 @@ export const Route = createFileRoute("/_fresh/")({
       description: SITE_DEFAULT_DESCRIPTION,
       path: "/",
     }),
-  loader: async () => {
-    const [products, categories, promotions, storeSettings] = await Promise.all([
-      listStorefrontProducts(),
-      listCategories(),
-      listActivePromotions(),
-      getStoreSettings(),
-    ]);
-    return { products, categories, promotions, storeSettings };
+  loader: async ({ context }) => {
+    try {
+      return await withStorefrontTimeout(
+        ensureStorefrontHomeData(context.queryClient),
+        "Home loader",
+      );
+    } catch (err) {
+      console.warn("[FRESH] Home route loader fallback:", err?.message || "Database unavailable");
+      return buildFallbackHomeData();
+    }
   },
   pendingComponent: () => (
     <div className="space-y-6 pt-4">
@@ -46,8 +60,10 @@ export const Route = createFileRoute("/_fresh/")({
 
 function HomeScreen() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const { products, categories, promotions, storeSettings } = Route.useLoaderData();
   const { pull, refreshing } = usePullToRefresh(async () => {
+    await queryClient.invalidateQueries({ queryKey: ["storefront"] });
     await router.invalidate();
   });
 
@@ -85,7 +101,7 @@ function HomeScreen() {
       <PromoCarousel promotions={promotions} />
 
       {featured.length > 0 && (
-        <section>
+        <section className="fresh-section-defer">
           <SectionHeader
             title="مميزة هذا الأسبوع"
             subtitle="اختياراتنا الطازجة"
@@ -96,14 +112,14 @@ function HomeScreen() {
       )}
 
       {popular.length > 0 && (
-        <section>
+        <section className="fresh-section-defer">
           <SectionHeader title="الأكثر طلباً" subtitle="المفضلة لدى عملائنا" to="/categories" />
           <ProductGrid products={popular} />
         </section>
       )}
 
       {seasonal.length > 0 && (
-        <section>
+        <section className="fresh-section-defer">
           <SectionHeader title="موسمي الآن" subtitle="أفضل ما في الموسم" to="/categories" />
           <ProductGrid products={seasonal} />
         </section>

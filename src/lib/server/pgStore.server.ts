@@ -1,5 +1,11 @@
 import { and, asc, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
-import { getDb, getPgErrorCode, sanitizeDbErrorMessage, type Database } from "../db/index.ts";
+import {
+  getDb,
+  getPgErrorCode,
+  sanitizeDbErrorMessage,
+  withTimeout,
+  type Database,
+} from "../db/index.ts";
 import {
   auditLogs,
   categories,
@@ -255,11 +261,17 @@ let cachedSchemaState: {
   promotionsReady: boolean;
   unreachable: boolean;
 } | null = null;
+let inFlightSchemaCheck: Promise<{
+  coreReady: boolean;
+  promotionsReady: boolean;
+  unreachable: boolean;
+}> | null = null;
 let loggedUninitializedOnce = false;
 let loggedSchemaDriftWarning = false;
 
 export function resetPostgresSchemaCacheForTests(): void {
   cachedSchemaState = null;
+  inFlightSchemaCheck = null;
   loggedUninitializedOnce = false;
   loggedSchemaDriftWarning = false;
 }
@@ -273,56 +285,69 @@ export async function getPostgresSchemaReadiness(): Promise<{
   if (cachedSchemaState && now - cachedSchemaState.checkedAt < SCHEMA_CACHE_TTL_MS) {
     return cachedSchemaState;
   }
-
-  try {
-    const db = getDb();
-    const res = await db.execute(sql`
-      SELECT
-        to_regclass('public.categories') IS NOT NULL AS has_categories,
-        to_regclass('public.products') IS NOT NULL AS has_products,
-        to_regclass('public.store_settings') IS NOT NULL AS has_store_settings,
-        to_regclass('public.promotions') IS NOT NULL AS has_promotions
-    `);
-    const row = (Array.isArray(res) ? res[0] : (res as { rows?: unknown[] })?.rows?.[0]) as
-      | Record<string, unknown>
-      | undefined;
-
-    const coreReady = Boolean(
-      row?.has_categories && row?.has_products && row?.has_store_settings,
-    );
-    const promotionsReady = Boolean(row?.has_promotions);
-
-    cachedSchemaState = {
-      checkedAt: now,
-      coreReady,
-      promotionsReady,
-      unreachable: false,
-    };
-
-    if (!coreReady && !loggedUninitializedOnce) {
-      loggedUninitializedOnce = true;
-      console.info(
-        "[FRESH] PostgreSQL connected, but tables are not initialized yet (run `npm run db:migrate` && `npm run seed`). Serving preview store fallback.",
-      );
-    }
-
-    return cachedSchemaState;
-  } catch (err) {
-    cachedSchemaState = {
-      checkedAt: now,
-      coreReady: false,
-      promotionsReady: false,
-      unreachable: true,
-    };
-    if (!loggedUninitializedOnce) {
-      loggedUninitializedOnce = true;
-      console.warn(
-        "[FRESH] PostgreSQL unavailable; serving preview store fallback.",
-        sanitizeDbErrorMessage(err),
-      );
-    }
-    return cachedSchemaState;
+  if (inFlightSchemaCheck) {
+    return inFlightSchemaCheck;
   }
+
+  inFlightSchemaCheck = (async () => {
+    try {
+      const db = getDb();
+      const res = await withTimeout(
+        db.execute(sql`
+          SELECT
+            to_regclass('public.categories') IS NOT NULL AS has_categories,
+            to_regclass('public.products') IS NOT NULL AS has_products,
+            to_regclass('public.store_settings') IS NOT NULL AS has_store_settings,
+            to_regclass('public.promotions') IS NOT NULL AS has_promotions
+        `),
+        3000,
+        "PostgreSQL schema readiness probe timed out after 3000ms",
+      );
+      const row = (Array.isArray(res) ? res[0] : (res as { rows?: unknown[] })?.rows?.[0]) as
+        | Record<string, unknown>
+        | undefined;
+
+      const coreReady = Boolean(
+        row?.has_categories && row?.has_products && row?.has_store_settings,
+      );
+      const promotionsReady = Boolean(row?.has_promotions);
+
+      cachedSchemaState = {
+        checkedAt: Date.now(),
+        coreReady,
+        promotionsReady,
+        unreachable: false,
+      };
+
+      if (!coreReady && !loggedUninitializedOnce) {
+        loggedUninitializedOnce = true;
+        console.info(
+          "[FRESH] PostgreSQL connected, but tables are not initialized yet (run `npm run db:migrate` && `npm run seed`). Serving preview store fallback.",
+        );
+      }
+
+      return cachedSchemaState;
+    } catch (err) {
+      cachedSchemaState = {
+        checkedAt: Date.now(),
+        coreReady: false,
+        promotionsReady: false,
+        unreachable: true,
+      };
+      if (!loggedUninitializedOnce) {
+        loggedUninitializedOnce = true;
+        console.warn(
+          "[FRESH] PostgreSQL unavailable; serving preview store fallback.",
+          sanitizeDbErrorMessage(err),
+        );
+      }
+      return cachedSchemaState;
+    } finally {
+      inFlightSchemaCheck = null;
+    }
+  })();
+
+  return inFlightSchemaCheck;
 }
 
 function warnPendingMigrationOnce(context: string, err: unknown) {

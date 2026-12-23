@@ -10,11 +10,13 @@ export const Route = createFileRoute("/admin/orders/")({
     page: Math.max(1, Number(search?.page) || 1),
     status: typeof search?.status === "string" && search.status ? search.status : "all",
     q: typeof search?.q === "string" ? search.q : "",
+    customer: typeof search?.customer === "string" ? search.customer : "",
   }),
   loaderDeps: ({ search }) => ({
     page: search.page,
     status: search.status,
     q: search.q,
+    customer: search.customer,
   }),
   loader: async ({ deps }) => ({
     ordersPage: await adminListOrders({
@@ -23,6 +25,7 @@ export const Route = createFileRoute("/admin/orders/")({
         limit: 20,
         status: deps.status !== "all" ? deps.status : undefined,
         search: deps.q || undefined,
+        customerId: deps.customer || undefined,
       },
     }),
   }),

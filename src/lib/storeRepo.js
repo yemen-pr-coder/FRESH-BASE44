@@ -6,10 +6,11 @@
 
 import { localEntities } from "@/lib/localStore";
 import { DEFAULT_STORE_SETTINGS } from "@/lib/adminValidation";
-import { sanitizeDbErrorMessage, withTimeout } from "@/lib/db/index.ts";
+import { sanitizeDbErrorMessage, schedulePoolResetOnTimeout, withTimeout } from "@/lib/db/index.ts";
 
-const STOREFRONT_CACHE_TTL_MS = 30_000;
-const STOREFRONT_QUERY_TIMEOUT_MS = 3_000;
+const STOREFRONT_CACHE_TTL_MS = 60_000;
+const STOREFRONT_REFRESH_BACKOFF_MS = 30_000;
+const STOREFRONT_QUERY_TIMEOUT_MS = 8_000;
 const storefrontCache = new Map();
 const inFlightReads = new Map();
 
@@ -27,12 +28,7 @@ export function resetStorefrontCacheForTests() {
   invalidateStorefrontCache();
 }
 
-async function readCachedPg(key, loader) {
-  const now = Date.now();
-  const cached = storefrontCache.get(key);
-  if (cached && now < cached.expiresAt) {
-    return cached.value;
-  }
+function startPgRefresh(key, loader, existingCached) {
   const existing = inFlightReads.get(key);
   if (existing) {
     return existing;
@@ -45,14 +41,44 @@ async function readCachedPg(key, loader) {
     .then((value) => {
       if (value !== undefined) {
         storefrontCache.set(key, { value, expiresAt: Date.now() + STOREFRONT_CACHE_TTL_MS });
+        return value;
       }
-      return value;
+      return existingCached ? existingCached.value : undefined;
+    })
+    .catch((err) => {
+      if (err?.code === "ETIMEDOUT" || /timed out/i.test(String(err?.message || ""))) {
+        schedulePoolResetOnTimeout();
+      }
+      if (existingCached && existingCached.value !== undefined) {
+        storefrontCache.set(key, {
+          value: existingCached.value,
+          expiresAt: Date.now() + STOREFRONT_REFRESH_BACKOFF_MS,
+        });
+        return existingCached.value;
+      }
+      throw err;
     })
     .finally(() => {
       inFlightReads.delete(key);
     });
   inFlightReads.set(key, promise);
   return promise;
+}
+
+async function readCachedPg(key, loader) {
+  const now = Date.now();
+  const cached = storefrontCache.get(key);
+  if (cached) {
+    if (now < cached.expiresAt) {
+      return cached.value;
+    }
+    // Stale-While-Revalidate: serve the last real PostgreSQL snapshot immediately
+    // and refresh in the background so transient DB slowness never blocks SSR or
+    // causes cascading 8000ms timeouts across concurrent storefront requests.
+    startPgRefresh(key, loader, cached).catch(() => {});
+    return cached.value;
+  }
+  return startPgRefresh(key, loader, null);
 }
 
 export function hasPostgresDatabase() {
@@ -127,6 +153,9 @@ export async function getActiveProductById(id) {
       );
       if (found !== undefined) return found;
     } catch (err) {
+      if (err?.code === "ETIMEDOUT" || /timed out/i.test(String(err?.message || ""))) {
+        schedulePoolResetOnTimeout();
+      }
       console.warn("PostgreSQL product get fallback:", sanitizeDbErrorMessage(err));
     }
   }

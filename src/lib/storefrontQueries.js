@@ -10,7 +10,7 @@ import {
 import { CATEGORIES, PRODUCTS, PROMO_IMAGE } from "@/lib/demoData";
 import { DEFAULT_STORE_SETTINGS } from "@/lib/adminValidation";
 
-const QUERY_TIMEOUT_MS = 5_000;
+const QUERY_TIMEOUT_MS = 10_000;
 const STOREFRONT_STALE_TIME_MS = 60_000;
 const STOREFRONT_GC_TIME_MS = 10 * 60_000;
 

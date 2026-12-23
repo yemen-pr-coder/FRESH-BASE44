@@ -1,8 +1,12 @@
-import { and, asc, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, ilike, inArray, lte, or, sql } from "drizzle-orm";
 import {
   getDb,
   getPgErrorCode,
+  isStatementTimeoutError,
+  isTransientDbError,
   sanitizeDbErrorMessage,
+  schedulePoolResetOnTimeout,
+  withDbRetry,
   withTimeout,
   type Database,
 } from "../db/index.ts";
@@ -16,8 +20,10 @@ import {
   paymentWebhookEvents,
   products,
   promotions,
+  roles,
   stockMovements,
   storeSettings,
+  users,
 } from "../db/schema.ts";
 import { DEFAULT_STORE_SETTINGS, isTerminalStatus, isValidStatusTransition, ORDER_STATUSES } from "../adminValidation.js";
 import { deleteMediaByUrls } from "../mediaStore.server.js";
@@ -145,7 +151,7 @@ function mapProductRow(
   };
 }
 
-function mapPromotionRow(row: typeof promotions.$inferSelect) {
+function mapPromotionRow(row: typeof promotions.$inferSelect, productIds: string[] = []) {
   return {
     id: row.id,
     title: row.title,
@@ -156,6 +162,7 @@ function mapPromotionRow(row: typeof promotions.$inferSelect) {
     startDate: row.startDate || "",
     endDate: row.endDate || "",
     active: row.isActive,
+    productIds,
     created_date: row.createdAt ? new Date(row.createdAt).toISOString() : new Date().toISOString(),
     updated_date: row.updatedAt ? new Date(row.updatedAt).toISOString() : new Date().toISOString(),
   };
@@ -254,7 +261,8 @@ async function resolveCategoryUuid(
 /* Storefront & Settings Reads                                                */
 /* -------------------------------------------------------------------------- */
 
-const SCHEMA_CACHE_TTL_MS = 30_000;
+const SCHEMA_READY_CACHE_TTL_MS = 5 * 60_000;
+const SCHEMA_UNREADY_CACHE_TTL_MS = 10_000;
 let cachedSchemaState: {
   checkedAt: number;
   coreReady: boolean;
@@ -276,13 +284,73 @@ export function resetPostgresSchemaCacheForTests(): void {
   loggedSchemaDriftWarning = false;
 }
 
+/**
+ * Executes a read-only PostgreSQL query with automatic recovery from transient
+ * pool/socket errors and PostgreSQL SQLSTATE 57014 (`statement_timeout`).
+ * When 57014 triggers (common on cold pooler wake-up or strict role defaults),
+ * it retries inside an explicit transaction using `SET LOCAL statement_timeout`,
+ * which stays strictly scoped to the transaction and is Supavisor-pooler safe.
+ */
+export async function executeReadWithTimeoutRecovery<T>(
+  db: Database,
+  runQuery: (executor: Database) => Promise<T>,
+  extendedTimeoutMs = 15_000,
+): Promise<T> {
+  const startedAt = Date.now();
+  const runWithExtendedStatementTimeout = async () => {
+    const safeMs = Math.max(5_000, Math.min(30_000, Math.trunc(extendedTimeoutMs)));
+    return db.transaction(async (tx) => {
+      await tx.execute(sql.raw(`SET LOCAL statement_timeout = '${safeMs}'`));
+      return runQuery(tx as unknown as Database);
+    });
+  };
+
+  try {
+    return await runQuery(db);
+  } catch (err) {
+    const elapsedMs = Date.now() - startedAt;
+    const code = getPgErrorCode(err);
+    if (code === "ETIMEDOUT" || code === "QUERY_TIMEOUT" || code === "QUEUE_TIMEOUT") {
+      schedulePoolResetOnTimeout();
+      throw err;
+    }
+    if (isStatementTimeoutError(err)) {
+      if (elapsedMs > 4_500) {
+        schedulePoolResetOnTimeout();
+        throw err;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      return runWithExtendedStatementTimeout();
+    }
+    if (!isTransientDbError(err)) {
+      throw err;
+    }
+    if (elapsedMs > 4_500) {
+      schedulePoolResetOnTimeout();
+      throw err;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    try {
+      return await runQuery(db);
+    } catch (retryErr) {
+      if (isStatementTimeoutError(retryErr) && Date.now() - startedAt <= 5_000) {
+        return runWithExtendedStatementTimeout();
+      }
+      throw retryErr;
+    }
+  }
+}
+
 export async function getPostgresSchemaReadiness(): Promise<{
   coreReady: boolean;
   promotionsReady: boolean;
   unreachable: boolean;
 }> {
   const now = Date.now();
-  if (cachedSchemaState && now - cachedSchemaState.checkedAt < SCHEMA_CACHE_TTL_MS) {
+  const activeTtlMs = cachedSchemaState?.coreReady
+    ? SCHEMA_READY_CACHE_TTL_MS
+    : SCHEMA_UNREADY_CACHE_TTL_MS;
+  if (cachedSchemaState && now - cachedSchemaState.checkedAt < activeTtlMs) {
     return cachedSchemaState;
   }
   if (inFlightSchemaCheck) {
@@ -293,15 +361,19 @@ export async function getPostgresSchemaReadiness(): Promise<{
     try {
       const db = getDb();
       const res = await withTimeout(
-        db.execute(sql`
-          SELECT
-            to_regclass('public.categories') IS NOT NULL AS has_categories,
-            to_regclass('public.products') IS NOT NULL AS has_products,
-            to_regclass('public.store_settings') IS NOT NULL AS has_store_settings,
-            to_regclass('public.promotions') IS NOT NULL AS has_promotions
-        `),
-        3000,
-        "PostgreSQL schema readiness probe timed out after 3000ms",
+        withDbRetry(
+          () =>
+            db.execute(sql`
+              SELECT
+                to_regclass('public.categories') IS NOT NULL AS has_categories,
+                to_regclass('public.products') IS NOT NULL AS has_products,
+                to_regclass('public.store_settings') IS NOT NULL AS has_store_settings,
+                to_regclass('public.promotions') IS NOT NULL AS has_promotions
+            `),
+          { maxAttempts: 2, baseDelayMs: 120 },
+        ),
+        6000,
+        "PostgreSQL schema readiness probe timed out after 6000ms",
       );
       const row = (Array.isArray(res) ? res[0] : (res as { rows?: unknown[] })?.rows?.[0]) as
         | Record<string, unknown>
@@ -358,45 +430,48 @@ function warnPendingMigrationOnce(context: string, err: unknown) {
   );
 }
 
-export async function pgListCategories(activeOnly = true) {
-  const db = getDb();
+export async function pgListCategories(activeOnly = true, db: Database = getDb()) {
   try {
-    const rows = activeOnly
-      ? await db
-          .select()
-          .from(categories)
-          .where(eq(categories.isActive, true))
-          .orderBy(asc(categories.sortOrder), asc(categories.name))
-      : await db
-          .select()
-          .from(categories)
-          .orderBy(asc(categories.sortOrder), asc(categories.name));
+    const rows = await executeReadWithTimeoutRecovery(db, (executor) =>
+      activeOnly
+        ? executor
+            .select()
+            .from(categories)
+            .where(eq(categories.isActive, true))
+            .orderBy(asc(categories.sortOrder), asc(categories.name))
+        : executor
+            .select()
+            .from(categories)
+            .orderBy(asc(categories.sortOrder), asc(categories.name)),
+    );
     return rows.map(mapCategoryRow);
   } catch (err) {
     if (getPgErrorCode(err) !== "42703") throw err;
     warnPendingMigrationOnce("categories", err);
-    const legacyRows = activeOnly
-      ? await db
-          .select({
-            id: categories.id,
-            name: categories.name,
-            slug: categories.slug,
-            isActive: categories.isActive,
-            createdAt: categories.createdAt,
-          })
-          .from(categories)
-          .where(eq(categories.isActive, true))
-          .orderBy(asc(categories.name))
-      : await db
-          .select({
-            id: categories.id,
-            name: categories.name,
-            slug: categories.slug,
-            isActive: categories.isActive,
-            createdAt: categories.createdAt,
-          })
-          .from(categories)
-          .orderBy(asc(categories.name));
+    const legacyRows = await executeReadWithTimeoutRecovery(db, (executor) =>
+      activeOnly
+        ? executor
+            .select({
+              id: categories.id,
+              name: categories.name,
+              slug: categories.slug,
+              isActive: categories.isActive,
+              createdAt: categories.createdAt,
+            })
+            .from(categories)
+            .where(eq(categories.isActive, true))
+            .orderBy(asc(categories.name))
+        : executor
+            .select({
+              id: categories.id,
+              name: categories.name,
+              slug: categories.slug,
+              isActive: categories.isActive,
+              createdAt: categories.createdAt,
+            })
+            .from(categories)
+            .orderBy(asc(categories.name)),
+    );
     return legacyRows.map((row) => ({
       id: row.id,
       slug: row.slug,
@@ -409,21 +484,22 @@ export async function pgListCategories(activeOnly = true) {
   }
 }
 
-export async function pgListProducts(activeOnly = true) {
-  const db = getDb();
+export async function pgListProducts(activeOnly = true, db: Database = getDb()) {
   try {
-    const rows = activeOnly
-      ? await db
-          .select({ product: products, categorySlug: categories.slug })
-          .from(products)
-          .leftJoin(categories, eq(products.categoryId, categories.id))
-          .where(eq(products.isActive, true))
-          .orderBy(asc(products.sortOrder), asc(products.name))
-      : await db
-          .select({ product: products, categorySlug: categories.slug })
-          .from(products)
-          .leftJoin(categories, eq(products.categoryId, categories.id))
-          .orderBy(asc(products.sortOrder), asc(products.name));
+    const rows = await executeReadWithTimeoutRecovery(db, (executor) =>
+      activeOnly
+        ? executor
+            .select({ product: products, categorySlug: categories.slug })
+            .from(products)
+            .leftJoin(categories, eq(products.categoryId, categories.id))
+            .where(eq(products.isActive, true))
+            .orderBy(asc(products.sortOrder), asc(products.name))
+        : executor
+            .select({ product: products, categorySlug: categories.slug })
+            .from(products)
+            .leftJoin(categories, eq(products.categoryId, categories.id))
+            .orderBy(asc(products.sortOrder), asc(products.name)),
+    );
 
     return rows.map(({ product, categorySlug }) => mapProductRow(product, categorySlug));
   } catch (err) {
@@ -441,18 +517,20 @@ export async function pgListProducts(activeOnly = true) {
       updatedAt: products.updatedAt,
       categorySlug: categories.slug,
     };
-    const rows = activeOnly
-      ? await db
-          .select(legacySelect)
-          .from(products)
-          .leftJoin(categories, eq(products.categoryId, categories.id))
-          .where(eq(products.isActive, true))
-          .orderBy(asc(products.name))
-      : await db
-          .select(legacySelect)
-          .from(products)
-          .leftJoin(categories, eq(products.categoryId, categories.id))
-          .orderBy(asc(products.name));
+    const rows = await executeReadWithTimeoutRecovery(db, (executor) =>
+      activeOnly
+        ? executor
+            .select(legacySelect)
+            .from(products)
+            .leftJoin(categories, eq(products.categoryId, categories.id))
+            .where(eq(products.isActive, true))
+            .orderBy(asc(products.name))
+        : executor
+            .select(legacySelect)
+            .from(products)
+            .leftJoin(categories, eq(products.categoryId, categories.id))
+            .orderBy(asc(products.name)),
+    );
 
     return rows.map((row) => {
       const stockAvailable = Math.max(
@@ -491,35 +569,37 @@ export async function pgListProducts(activeOnly = true) {
   }
 }
 
-export async function pgGetActiveProductById(id: string) {
+export async function pgGetActiveProductById(id: string, db: Database = getDb()) {
   if (!UUID_RE.test(id)) return null;
-  const db = getDb();
   try {
-    const [row] = await db
-      .select({ product: products, categorySlug: categories.slug })
-      .from(products)
-      .leftJoin(categories, eq(products.categoryId, categories.id))
-      .where(eq(products.id, id))
-      .limit(1);
+    const [row] = await executeReadWithTimeoutRecovery(db, (executor) =>
+      executor
+        .select({ product: products, categorySlug: categories.slug })
+        .from(products)
+        .leftJoin(categories, eq(products.categoryId, categories.id))
+        .where(eq(products.id, id))
+        .limit(1),
+    );
 
     if (!row || !row.product.isActive) return null;
     return mapProductRow(row.product, row.categorySlug);
   } catch (err) {
     if (getPgErrorCode(err) !== "42703") throw err;
     warnPendingMigrationOnce("product", err);
-    const list = await pgListProducts(true);
+    const list = await pgListProducts(true, db);
     return list.find((p) => p.id === id) || null;
   }
 }
 
-export async function pgGetStoreSettings() {
-  const db = getDb();
+export async function pgGetStoreSettings(db: Database = getDb()) {
   try {
-    const [row] = await db
-      .select()
-      .from(storeSettings)
-      .where(eq(storeSettings.id, 1))
-      .limit(1);
+    const [row] = await executeReadWithTimeoutRecovery(db, (executor) =>
+      executor
+        .select()
+        .from(storeSettings)
+        .where(eq(storeSettings.id, 1))
+        .limit(1),
+    );
 
     if (!row) return null;
 
@@ -541,17 +621,19 @@ export async function pgGetStoreSettings() {
   } catch (err) {
     if (getPgErrorCode(err) !== "42703") throw err;
     warnPendingMigrationOnce("store_settings", err);
-    const [legacyRow] = await db
-      .select({
-        id: storeSettings.id,
-        isOpen: storeSettings.isOpen,
-        vatRate: storeSettings.vatRate,
-        deliveryFee: storeSettings.deliveryFee,
-        currency: storeSettings.currency,
-      })
-      .from(storeSettings)
-      .where(eq(storeSettings.id, 1))
-      .limit(1);
+    const [legacyRow] = await executeReadWithTimeoutRecovery(db, (executor) =>
+      executor
+        .select({
+          id: storeSettings.id,
+          isOpen: storeSettings.isOpen,
+          vatRate: storeSettings.vatRate,
+          deliveryFee: storeSettings.deliveryFee,
+          currency: storeSettings.currency,
+        })
+        .from(storeSettings)
+        .where(eq(storeSettings.id, 1))
+        .limit(1),
+    );
     if (!legacyRow) return null;
     return {
       ...DEFAULT_STORE_SETTINGS,
@@ -563,18 +645,44 @@ export async function pgGetStoreSettings() {
   }
 }
 
-export async function pgListPromotions(activeOnly = false) {
-  const db = getDb();
+export async function pgListPromotions(activeOnly = false, db: Database = getDb()) {
   try {
-    const rows = activeOnly
-      ? await db
-          .select()
-          .from(promotions)
-          .where(eq(promotions.isActive, true))
-          .orderBy(desc(promotions.createdAt))
-          .limit(20)
-      : await db.select().from(promotions).orderBy(desc(promotions.createdAt)).limit(100);
-    return rows.map(mapPromotionRow);
+    const rows = await executeReadWithTimeoutRecovery(db, (executor) =>
+      activeOnly
+        ? executor
+            .select()
+            .from(promotions)
+            .where(eq(promotions.isActive, true))
+            .orderBy(desc(promotions.createdAt))
+            .limit(20)
+        : executor.select().from(promotions).orderBy(desc(promotions.createdAt)).limit(100),
+    );
+
+    if (rows.length === 0) {
+      return [];
+    }
+
+    const productTagRows = await executeReadWithTimeoutRecovery(db, (executor) =>
+      executor
+        .select({ id: products.id, tags: products.tags })
+        .from(products)
+        .where(sql`jsonb_array_length(${products.tags}) > 0`),
+    ).catch(() => []);
+
+    const productsByPromo = new Map<string, string[]>();
+    for (const p of productTagRows) {
+      const tags = Array.isArray(p.tags) ? p.tags : [];
+      for (const t of tags) {
+        if (typeof t === "string" && t.startsWith("promo:")) {
+          const promoId = t.slice(6);
+          const list = productsByPromo.get(promoId) || [];
+          list.push(p.id);
+          productsByPromo.set(promoId, list);
+        }
+      }
+    }
+
+    return rows.map((row) => mapPromotionRow(row, productsByPromo.get(row.id) || []));
   } catch (err) {
     const code = getPgErrorCode(err);
     if (code === "42P01" || code === "42703") {
@@ -1029,6 +1137,7 @@ export interface AdminListOrdersOptions {
   limit?: number;
   status?: string;
   search?: string;
+  customerId?: string;
 }
 
 export async function pgAdminListOrders(options: AdminListOrdersOptions = {}) {
@@ -1043,6 +1152,10 @@ export async function pgAdminListOrders(options: AdminListOrdersOptions = {}) {
   const cleanStatus = typeof options.status === "string" ? options.status.trim() : "";
   if (cleanStatus && cleanStatus !== "all") {
     conditions.push(eq(orders.status, cleanStatus));
+  }
+  const cleanCustomerId = typeof options.customerId === "string" ? options.customerId.trim() : "";
+  if (cleanCustomerId && UUID_RE.test(cleanCustomerId)) {
+    conditions.push(eq(orders.customerId, cleanCustomerId));
   }
   const cleanSearch = typeof options.search === "string" ? options.search.trim() : "";
   if (cleanSearch) {
@@ -1422,6 +1535,34 @@ export async function pgAdminDashboardStats() {
   };
 }
 
+async function syncPromotionProductTags(
+  tx: Database,
+  promoId: string,
+  productIds: string[],
+) {
+  const tag = `promo:${promoId}`;
+  const targetIds = new Set(productIds.filter((id) => UUID_RE.test(String(id))));
+  const allProdRows = await tx.select({ id: products.id, tags: products.tags }).from(products);
+
+  for (const prod of allProdRows) {
+    const currentTags = Array.isArray(prod.tags) ? prod.tags : [];
+    const hasTag = currentTags.includes(tag);
+    const shouldHave = targetIds.has(prod.id);
+    if (shouldHave && !hasTag) {
+      await tx
+        .update(products)
+        .set({ tags: [...currentTags, tag], updatedAt: new Date() })
+        .where(eq(products.id, prod.id));
+    } else if (!shouldHave && hasTag) {
+      await tx
+        .update(products)
+        .set({ tags: currentTags.filter((t) => t !== tag), updatedAt: new Date() })
+        .where(eq(products.id, prod.id));
+    }
+  }
+  return Array.from(targetIds);
+}
+
 export async function pgAdminCreatePromotion(
   data: {
     title: string;
@@ -1432,6 +1573,7 @@ export async function pgAdminCreatePromotion(
     startDate?: string;
     endDate?: string;
     active?: boolean;
+    productIds?: string[];
   },
   actorId?: unknown,
 ) {
@@ -1451,15 +1593,19 @@ export async function pgAdminCreatePromotion(
       })
       .returning();
 
+    const linkedIds = Array.isArray(data.productIds)
+      ? await syncPromotionProductTags(tx as unknown as Database, created.id, data.productIds)
+      : [];
+
     await recordAuditLog(tx, {
       userId: actorId,
       action: "PROMOTION_CREATED",
       entity: "promotions",
       entityId: created.id,
-      newValues: { title: created.title, discountPercent: created.discountPercent },
+      newValues: { title: created.title, discountPercent: created.discountPercent, productIds: linkedIds },
     });
 
-    return mapPromotionRow(created);
+    return mapPromotionRow(created, linkedIds);
   });
 }
 
@@ -1474,6 +1620,7 @@ export async function pgAdminUpdatePromotion(
     startDate: string;
     endDate: string;
     active: boolean;
+    productIds: string[];
   }>,
   actorId?: unknown,
 ) {
@@ -1502,19 +1649,28 @@ export async function pgAdminUpdatePromotion(
       .where(eq(promotions.id, id))
       .returning();
 
+    let linkedIds: string[] = [];
+    if (Array.isArray(patch.productIds)) {
+      linkedIds = await syncPromotionProductTags(tx as unknown as Database, id, patch.productIds);
+    } else {
+      const prodRows = await tx.select({ id: products.id, tags: products.tags }).from(products);
+      const tag = `promo:${id}`;
+      linkedIds = prodRows.filter((p) => Array.isArray(p.tags) && p.tags.includes(tag)).map((p) => p.id);
+    }
+
     await recordAuditLog(tx, {
       userId: actorId,
       action: "PROMOTION_UPDATED",
       entity: "promotions",
       entityId: id,
       oldValues: { title: existing.title, isActive: existing.isActive },
-      newValues: { title: updated.title, isActive: updated.isActive },
+      newValues: { title: updated.title, isActive: updated.isActive, productIds: linkedIds },
     });
 
     const removed =
       existing.image && updated.image !== existing.image ? existing.image : null;
 
-    return { mapped: mapPromotionRow(updated), removedImage: removed };
+    return { mapped: mapPromotionRow(updated, linkedIds), removedImage: removed };
   });
 
   if (removedImage) await deleteMediaByUrls([removedImage]);
@@ -1529,6 +1685,7 @@ export async function pgAdminDeletePromotion(id: string, actorId?: unknown) {
     const [existing] = await tx.select().from(promotions).where(eq(promotions.id, id)).limit(1);
     if (!existing) throw Object.assign(new Error("العرض غير موجود"), { status: 404 });
 
+    await syncPromotionProductTags(tx as unknown as Database, id, []);
     await tx.delete(promotions).where(eq(promotions.id, id));
     await recordAuditLog(tx, {
       userId: actorId,
@@ -1553,6 +1710,7 @@ export async function pgAdminUpdateStoreSettings(
     addressLine?: string;
     openingHours?: string;
     isOpen?: boolean;
+    vatRate?: number;
     minOrderHalalas?: number;
     deliveryFeeHalalas?: number;
     freeDeliveryOverHalalas?: number;
@@ -1568,6 +1726,11 @@ export async function pgAdminUpdateStoreSettings(
       .where(eq(storeSettings.id, 1))
       .limit(1);
 
+    const vatStr =
+      data.vatRate !== undefined && Number.isFinite(Number(data.vatRate))
+        ? Math.max(0, Math.min(1, Number(data.vatRate))).toFixed(4)
+        : existing?.vatRate ?? "0.1500";
+
     const values = {
       id: 1,
       storeName: data.storeName.trim(),
@@ -1577,6 +1740,7 @@ export async function pgAdminUpdateStoreSettings(
       addressLine: data.addressLine?.trim() ?? existing?.addressLine ?? DEFAULT_STORE_SETTINGS.addressLine,
       openingHours: data.openingHours?.trim() ?? existing?.openingHours ?? DEFAULT_STORE_SETTINGS.openingHours,
       isOpen: data.isOpen ?? existing?.isOpen ?? true,
+      vatRate: vatStr,
       minOrderHalalas: data.minOrderHalalas ?? existing?.minOrderHalalas ?? DEFAULT_STORE_SETTINGS.minOrderHalalas,
       deliveryFee: data.deliveryFeeHalalas ?? existing?.deliveryFee ?? DEFAULT_STORE_SETTINGS.deliveryFeeHalalas,
       freeDeliveryOverHalalas:
@@ -1605,15 +1769,19 @@ export async function pgAdminUpdateStoreSettings(
         ? {
             storeName: existing.storeName,
             isOpen: existing.isOpen,
+            vatRate: existing.vatRate,
             deliveryFee: existing.deliveryFee,
             minOrderHalalas: existing.minOrderHalalas,
+            freeDeliveryOverHalalas: existing.freeDeliveryOverHalalas,
           }
         : null,
       newValues: {
         storeName: row.storeName,
         isOpen: row.isOpen,
+        vatRate: row.vatRate,
         deliveryFee: row.deliveryFee,
         minOrderHalalas: row.minOrderHalalas,
+        freeDeliveryOverHalalas: row.freeDeliveryOverHalalas,
       },
     });
 
@@ -1732,3 +1900,766 @@ export async function pgApplyPaymentWebhook({
     return { duplicate: false, orderUpdated };
   });
 }
+
+export async function pgAdminListCustomers() {
+  const db = getDb();
+  const [customerRows, orderRows] = await Promise.all([
+    db
+      .select({
+        id: users.id,
+        email: users.email,
+        role: users.role,
+        isActive: users.isActive,
+        createdAt: users.createdAt,
+      })
+      .from(users)
+      .where(eq(users.role, "customer"))
+      .orderBy(desc(users.createdAt)),
+    db
+      .select({
+        id: orders.id,
+        code: orders.code,
+        customerId: orders.customerId,
+        customerName: orders.customerName,
+        customerPhone: orders.customerPhone,
+        city: orders.city,
+        status: orders.status,
+        totalAmount: orders.totalAmount,
+        createdAt: orders.createdAt,
+      })
+      .from(orders)
+      .orderBy(desc(orders.createdAt)),
+  ]);
+
+  const statsMap = new Map<
+    string,
+    {
+      ordersCount: number;
+      completedCount: number;
+      totalSalesHalalas: number;
+      lastOrderAt: string | null;
+      lastOrderCode: string | null;
+      name: string;
+      phone: string;
+      city: string;
+    }
+  >();
+
+  for (const o of orderRows) {
+    const existing = statsMap.get(o.customerId) || {
+      ordersCount: 0,
+      completedCount: 0,
+      totalSalesHalalas: 0,
+      lastOrderAt: null,
+      lastOrderCode: null,
+      name: "",
+      phone: "",
+      city: "",
+    };
+    existing.ordersCount += 1;
+    if (o.status !== "cancelled") {
+      existing.totalSalesHalalas += Number(o.totalAmount || 0);
+      if (o.status === "delivered") existing.completedCount += 1;
+    }
+    const createdIso = o.createdAt ? new Date(o.createdAt).toISOString() : null;
+    if (!existing.lastOrderAt && createdIso) {
+      existing.lastOrderAt = createdIso;
+      existing.lastOrderCode = o.code || null;
+    }
+    if (!existing.name && o.customerName) existing.name = o.customerName;
+    if (!existing.phone && o.customerPhone) existing.phone = o.customerPhone;
+    if (!existing.city && o.city) existing.city = o.city;
+    statsMap.set(o.customerId, existing);
+  }
+
+  return customerRows.map((c) => {
+    const s = statsMap.get(c.id);
+    return {
+      id: c.id,
+      email: c.email,
+      name: s?.name || c.email.split("@")[0],
+      phone: s?.phone || "",
+      city: s?.city || "",
+      isActive: c.isActive,
+      ordersCount: s?.ordersCount || 0,
+      completedCount: s?.completedCount || 0,
+      totalSalesHalalas: s?.totalSalesHalalas || 0,
+      lastOrderAt: s?.lastOrderAt || null,
+      lastOrderCode: s?.lastOrderCode || null,
+      createdAt: c.createdAt ? new Date(c.createdAt).toISOString() : new Date().toISOString(),
+    };
+  });
+}
+
+export async function pgAdminGetReports(days = 30) {
+  const safeDays = [7, 14, 30, 90].includes(Number(days)) ? Number(days) : 30;
+  const db = getDb();
+
+  const [allOrders, allItems, allCustomers] = await Promise.all([
+    db
+      .select({
+        id: orders.id,
+        customerId: orders.customerId,
+        customerName: orders.customerName,
+        status: orders.status,
+        totalAmount: orders.totalAmount,
+        createdAt: orders.createdAt,
+      })
+      .from(orders)
+      .orderBy(desc(orders.createdAt)),
+    db
+      .select({
+        orderId: orderItems.orderId,
+        productId: orderItems.productId,
+        productName: orderItems.productName,
+        quantity: orderItems.quantity,
+        unitPrice: orderItems.unitPrice,
+      })
+      .from(orderItems),
+    db
+      .select({ id: users.id, email: users.email })
+      .from(users)
+      .where(eq(users.role, "customer")),
+  ]);
+
+  const now = new Date();
+  const startOfToday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const startOfWeek = new Date(startOfToday.getTime() - 6 * 86_400_000);
+  const startOfMonth = new Date(startOfToday.getTime() - 29 * 86_400_000);
+  const seriesStart = new Date(startOfToday.getTime() - (safeDays - 1) * 86_400_000);
+
+  let todaySalesHalalas = 0;
+  let weekSalesHalalas = 0;
+  let monthSalesHalalas = 0;
+  let totalSalesHalalas = 0;
+  let todayOrders = 0;
+  let weekOrders = 0;
+  let monthOrders = 0;
+  let deliveredOrders = 0;
+  let cancelledOrders = 0;
+
+  const nonCancelledIds = new Set<string>();
+  const orderingCustomers = new Set<string>();
+  const customerAgg = new Map<
+    string,
+    { customerId: string; name: string; email: string; ordersCount: number; totalSalesHalalas: number; lastOrderAt: string | null }
+  >();
+  const emailById = new Map(allCustomers.map((c) => [c.id, c.email]));
+
+  const dailyBuckets = new Map<string, { date: string; salesHalalas: number; ordersCount: number }>();
+  for (let i = 0; i < safeDays; i += 1) {
+    const d = new Date(seriesStart.getTime() + i * 86_400_000);
+    const key = d.toISOString().slice(0, 10);
+    dailyBuckets.set(key, { date: key, salesHalalas: 0, ordersCount: 0 });
+  }
+
+  for (const o of allOrders) {
+    const created = o.createdAt ? new Date(o.createdAt) : now;
+    const total = Number(o.totalAmount || 0);
+    const isCancelled = o.status === "cancelled";
+
+    if (created >= startOfToday) todayOrders += 1;
+    if (created >= startOfWeek) weekOrders += 1;
+    if (created >= startOfMonth) monthOrders += 1;
+    if (o.status === "delivered") deliveredOrders += 1;
+    if (isCancelled) cancelledOrders += 1;
+
+    if (!isCancelled) {
+      nonCancelledIds.add(o.id);
+      orderingCustomers.add(o.customerId);
+      totalSalesHalalas += total;
+      if (created >= startOfToday) todaySalesHalalas += total;
+      if (created >= startOfWeek) weekSalesHalalas += total;
+      if (created >= startOfMonth) monthSalesHalalas += total;
+
+      const dayKey = created.toISOString().slice(0, 10);
+      const bucket = dailyBuckets.get(dayKey);
+      if (bucket) {
+        bucket.salesHalalas += total;
+        bucket.ordersCount += 1;
+      }
+
+      const prevCust = customerAgg.get(o.customerId) || {
+        customerId: o.customerId,
+        name: o.customerName || emailById.get(o.customerId)?.split("@")[0] || "عميل",
+        email: emailById.get(o.customerId) || "",
+        ordersCount: 0,
+        totalSalesHalalas: 0,
+        lastOrderAt: created.toISOString(),
+      };
+      prevCust.ordersCount += 1;
+      prevCust.totalSalesHalalas += total;
+      customerAgg.set(o.customerId, prevCust);
+    }
+  }
+
+  const productAgg = new Map<
+    string,
+    { productId: string; name: string; totalQty: number; totalSalesHalalas: number; orderIds: Set<string> }
+  >();
+  for (const it of allItems) {
+    if (!nonCancelledIds.has(it.orderId)) continue;
+    const qty = Number(it.quantity || 0);
+    const rev = Math.round(Number(it.unitPrice || 0) * qty);
+    const prev = productAgg.get(it.productId) || {
+      productId: it.productId,
+      name: it.productName || "منتج",
+      totalQty: 0,
+      totalSalesHalalas: 0,
+      orderIds: new Set<string>(),
+    };
+    prev.totalQty += qty;
+    prev.totalSalesHalalas += rev;
+    prev.orderIds.add(it.orderId);
+    productAgg.set(it.productId, prev);
+  }
+
+  const topProducts = Array.from(productAgg.values())
+    .sort((a, b) => b.totalSalesHalalas - a.totalSalesHalalas)
+    .slice(0, 8)
+    .map((p) => ({
+      productId: p.productId,
+      name: p.name,
+      totalQty: Number(p.totalQty.toFixed(2)),
+      totalSalesHalalas: p.totalSalesHalalas,
+      ordersCount: p.orderIds.size,
+    }));
+
+  const topCustomers = Array.from(customerAgg.values())
+    .sort((a, b) => b.totalSalesHalalas - a.totalSalesHalalas)
+    .slice(0, 8);
+
+  const totalRegisteredCustomers = Math.max(allCustomers.length, orderingCustomers.size);
+  const conversionRate =
+    totalRegisteredCustomers > 0
+      ? Number(((orderingCustomers.size / totalRegisteredCustomers) * 100).toFixed(1))
+      : 0;
+
+  return {
+    days: safeDays,
+    summary: {
+      todaySalesHalalas,
+      weekSalesHalalas,
+      monthSalesHalalas,
+      totalSalesHalalas,
+      todayOrders,
+      weekOrders,
+      monthOrders,
+      totalOrders: allOrders.length,
+      deliveredOrders,
+      cancelledOrders,
+      activeCustomers: orderingCustomers.size,
+      totalCustomers: allCustomers.length,
+      conversionRate,
+    },
+    dailySeries: Array.from(dailyBuckets.values()),
+    topProducts,
+    topCustomers,
+  };
+}
+
+export async function pgAdminListAuditLogs(options: {
+  page?: number;
+  limit?: number;
+  entity?: string;
+  action?: string;
+  userId?: string;
+  dateFrom?: string;
+  dateTo?: string;
+} = {}) {
+  const db = getDb();
+  const page = Math.max(1, Math.floor(Number(options.page || 1)));
+  const limit = Math.min(100, Math.max(1, Math.floor(Number(options.limit || 25))));
+
+  const conditions = [];
+  if (options.entity && options.entity !== "all") {
+    conditions.push(eq(auditLogs.entity, options.entity.trim()));
+  }
+  if (options.action && options.action !== "all") {
+    conditions.push(eq(auditLogs.action, options.action.trim()));
+  }
+  if (options.userId && UUID_RE.test(options.userId.trim())) {
+    conditions.push(eq(auditLogs.userId, options.userId.trim()));
+  }
+  if (options.dateFrom) {
+    const start = new Date(`${options.dateFrom.trim()}T00:00:00.000Z`);
+    if (!Number.isNaN(start.getTime())) conditions.push(gte(auditLogs.createdAt, start));
+  }
+  if (options.dateTo) {
+    const end = new Date(`${options.dateTo.trim()}T23:59:59.999Z`);
+    if (!Number.isNaN(end.getTime())) conditions.push(lte(auditLogs.createdAt, end));
+  }
+
+  const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+  const countQ = db.select({ total: sql<number>`count(*)::int` }).from(auditLogs);
+  const [countRow] = whereClause ? await countQ.where(whereClause) : await countQ;
+  const total = Number(countRow?.total || 0);
+  const totalPages = total === 0 ? 1 : Math.ceil(total / limit);
+  const safePage = Math.min(page, totalPages);
+  const offset = (safePage - 1) * limit;
+
+  const baseQ = db
+    .select({
+      id: auditLogs.id,
+      userId: auditLogs.userId,
+      userEmail: users.email,
+      action: auditLogs.action,
+      entity: auditLogs.entity,
+      entityId: auditLogs.entityId,
+      oldValues: auditLogs.oldValues,
+      newValues: auditLogs.newValues,
+      createdAt: auditLogs.createdAt,
+    })
+    .from(auditLogs)
+    .leftJoin(users, eq(auditLogs.userId, users.id));
+
+  const filteredQ = whereClause ? baseQ.where(whereClause) : baseQ;
+  const [rows, distinctMeta] = await Promise.all([
+    filteredQ.orderBy(desc(auditLogs.createdAt)).limit(limit).offset(offset),
+    db
+      .selectDistinct({ entity: auditLogs.entity, action: auditLogs.action })
+      .from(auditLogs)
+      .limit(200),
+  ]);
+
+  const entities = Array.from(new Set(distinctMeta.map((m) => m.entity).filter(Boolean))).sort();
+  const actions = Array.from(new Set(distinctMeta.map((m) => m.action).filter(Boolean))).sort();
+
+  return {
+    items: rows.map((r) => ({
+      ...r,
+      createdAt: r.createdAt ? new Date(r.createdAt).toISOString() : new Date().toISOString(),
+    })),
+    total,
+    page: safePage,
+    limit,
+    totalPages,
+    filters: { entities, actions },
+  };
+}
+
+export async function pgAdminListInventoryOverview(options: {
+  page?: number;
+  limit?: number;
+  productId?: string;
+  type?: string;
+} = {}) {
+  const db = getDb();
+  const page = Math.max(1, Math.floor(Number(options.page || 1)));
+  const limit = Math.min(100, Math.max(1, Math.floor(Number(options.limit || 20))));
+
+  const conditions = [];
+  if (options.productId && UUID_RE.test(options.productId.trim())) {
+    conditions.push(eq(stockMovements.productId, options.productId.trim()));
+  }
+  if (options.type && options.type !== "all") {
+    conditions.push(eq(stockMovements.type, options.type.trim()));
+  }
+  const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+  const countQ = db.select({ total: sql<number>`count(*)::int` }).from(stockMovements);
+  const [countRow] = whereClause ? await countQ.where(whereClause) : await countQ;
+  const total = Number(countRow?.total || 0);
+  const totalPages = total === 0 ? 1 : Math.ceil(total / limit);
+  const safePage = Math.min(page, totalPages);
+  const offset = (safePage - 1) * limit;
+
+  const baseMoveQ = db.select().from(stockMovements);
+  const moveQ = whereClause ? baseMoveQ.where(whereClause) : baseMoveQ;
+
+  const [allProducts, batchRows, movementRows] = await Promise.all([
+    pgListProducts(false),
+    db.select().from(inventoryBatches).orderBy(asc(inventoryBatches.expiryDate)).limit(200),
+    moveQ.orderBy(desc(stockMovements.createdAt)).limit(limit).offset(offset),
+  ]);
+
+  return {
+    products: allProducts,
+    batches: batchRows.map((b) => ({
+      id: b.id,
+      productId: b.productId,
+      quantity: Number(b.quantity),
+      expiryDate: b.expiryDate,
+      costPriceHalalas: Number(b.costPrice || 0),
+      createdAt: b.createdAt ? new Date(b.createdAt).toISOString() : new Date().toISOString(),
+    })),
+    movementsPage: {
+      items: movementRows.map((m) => ({
+        id: m.id,
+        productId: m.productId,
+        orderId: m.orderId,
+        type: m.type,
+        quantityChange: Number(m.quantityChange),
+        stockBefore: m.stockBefore !== null ? Number(m.stockBefore) : null,
+        stockAfter: m.stockAfter !== null ? Number(m.stockAfter) : null,
+        reason: m.reason || "",
+        actor: m.actor || "system",
+        idempotencyKey: m.idempotencyKey || null,
+        created_date: m.createdAt ? new Date(m.createdAt).toISOString() : new Date().toISOString(),
+      })),
+      total,
+      page: safePage,
+      limit,
+      totalPages,
+    },
+  };
+}
+
+export async function pgAdminAddInventoryBatch(
+  data: {
+    productId: string;
+    quantity: number;
+    expiryDate: string;
+    costPriceHalalas: number;
+    reason?: string;
+  },
+  actorId?: unknown,
+) {
+  if (!UUID_RE.test(data.productId)) {
+    throw Object.assign(new Error("معرّف المنتج غير صالح"), { status: 400 });
+  }
+  const qty = Number(data.quantity);
+  if (!Number.isFinite(qty) || qty <= 0) {
+    throw Object.assign(new Error("الكمية يجب أن تكون أكبر من صفر"), { status: 400 });
+  }
+  const cost = Math.max(0, Math.round(Number(data.costPriceHalalas || 0)));
+  const expiryDate = String(data.expiryDate || "").trim() || futureDateIso(14);
+
+  const db = getDb();
+  return db.transaction(async (tx) => {
+    const [prod] = await tx
+      .select()
+      .from(products)
+      .where(eq(products.id, data.productId))
+      .for("update")
+      .limit(1);
+    if (!prod) throw Object.assign(new Error("المنتج غير موجود"), { status: 404 });
+
+    const prevActual = Number(prod.stockActual || 0);
+    const nextActual = Number((prevActual + qty).toFixed(3));
+    const qtyStr = qty.toFixed(3);
+
+    const [batch] = await tx
+      .insert(inventoryBatches)
+      .values({
+        productId: prod.id,
+        quantity: qtyStr,
+        expiryDate,
+        costPrice: cost,
+      })
+      .returning();
+
+    const nextNearestExpiry =
+      !prod.expiryDate || expiryDate < prod.expiryDate ? expiryDate : prod.expiryDate;
+
+    await tx
+      .update(products)
+      .set({
+        stockActual: nextActual.toFixed(3),
+        expiryDate: nextNearestExpiry,
+        updatedAt: new Date(),
+      })
+      .where(eq(products.id, prod.id));
+
+    await tx.insert(stockMovements).values({
+      productId: prod.id,
+      type: "purchase_receive",
+      quantityChange: qtyStr,
+      stockBefore: prevActual.toFixed(3),
+      stockAfter: nextActual.toFixed(3),
+      reason: data.reason?.trim() || `استلام دفعة جديدة (انتهاء ${expiryDate})`,
+      actor: String(actorId || "admin"),
+    });
+
+    await recordAuditLog(tx, {
+      userId: actorId,
+      action: "INVENTORY_BATCH_ADDED",
+      entity: "inventory_batches",
+      entityId: batch.id,
+      newValues: {
+        productId: prod.id,
+        quantity: qty,
+        expiryDate,
+        costPriceHalalas: cost,
+        stockAfter: nextActual,
+      },
+    });
+
+    return {
+      id: batch.id,
+      productId: batch.productId,
+      quantity: Number(batch.quantity),
+      expiryDate: batch.expiryDate,
+      costPriceHalalas: Number(batch.costPrice),
+      stockAfter: nextActual,
+    };
+  });
+}
+
+export async function pgAdminDeleteUser(targetId: string, actorId?: unknown) {
+  if (!UUID_RE.test(targetId)) {
+    throw Object.assign(new Error("معرّف المستخدم غير صالح"), { status: 400 });
+  }
+  if (String(actorId || "") === targetId) {
+    throw Object.assign(new Error("لا يمكن حذف حسابك النشط حالياً"), { status: 400 });
+  }
+
+  const db = getDb();
+  return db.transaction(async (tx) => {
+    const [existing] = await tx
+      .select({ id: users.id, email: users.email, role: users.role })
+      .from(users)
+      .where(eq(users.id, targetId))
+      .limit(1);
+    if (!existing) throw Object.assign(new Error("المستخدم غير موجود"), { status: 404 });
+
+    const linkedOrder = await tx
+      .select({ id: orders.id })
+      .from(orders)
+      .where(eq(orders.customerId, targetId))
+      .limit(1);
+    if (linkedOrder.length > 0) {
+      throw Object.assign(
+        new Error("لا يمكن حذف حساب مرتبط بطلبات سابقة؛ يمكنك تعطيله بدلاً من الحذف"),
+        { status: 409 },
+      );
+    }
+
+    await tx.delete(users).where(eq(users.id, targetId));
+    await recordAuditLog(tx, {
+      userId: actorId,
+      action: "USER_DELETED",
+      entity: "users",
+      entityId: targetId,
+      oldValues: { email: existing.email, role: existing.role },
+    });
+
+    return { ok: true };
+  });
+}
+
+export async function pgAdminGetUserAuditLogs(targetUserId: string) {
+  if (!UUID_RE.test(targetUserId)) return [];
+  const db = getDb();
+  const rows = await db
+    .select({
+      id: auditLogs.id,
+      userId: auditLogs.userId,
+      action: auditLogs.action,
+      entity: auditLogs.entity,
+      entityId: auditLogs.entityId,
+      oldValues: auditLogs.oldValues,
+      newValues: auditLogs.newValues,
+      createdAt: auditLogs.createdAt,
+    })
+    .from(auditLogs)
+    .where(
+      or(
+        eq(auditLogs.userId, targetUserId),
+        and(eq(auditLogs.entity, "users"), eq(auditLogs.entityId, targetUserId)),
+      )!,
+    )
+    .orderBy(desc(auditLogs.createdAt))
+    .limit(50);
+
+  return rows.map((r) => ({
+    ...r,
+    createdAt: r.createdAt ? new Date(r.createdAt).toISOString() : new Date().toISOString(),
+  }));
+}
+
+export async function pgAdminListBackups() {
+  const db = getDb();
+  const rows = await db
+    .select({
+      id: auditLogs.id,
+      userId: auditLogs.userId,
+      userEmail: users.email,
+      action: auditLogs.action,
+      entityId: auditLogs.entityId,
+      newValues: auditLogs.newValues,
+      createdAt: auditLogs.createdAt,
+    })
+    .from(auditLogs)
+    .leftJoin(users, eq(auditLogs.userId, users.id))
+    .where(inArray(auditLogs.action, ["cron_backup_completed", "manual_backup_completed"]))
+    .orderBy(desc(auditLogs.createdAt))
+    .limit(25);
+
+  return rows.map((r) => ({
+    id: r.id,
+    backupId: r.entityId,
+    type: r.action === "manual_backup_completed" ? "يدوي" : "مجدول",
+    actorEmail: r.userEmail || "النظام",
+    createdAt: r.createdAt ? new Date(r.createdAt).toISOString() : new Date().toISOString(),
+    ...(r.newValues && typeof r.newValues === "object" ? r.newValues : {}),
+  }));
+}
+
+export async function pgAdminTriggerManualBackup(actorId?: unknown) {
+  const db = getDb();
+  const now = new Date();
+  const [
+    rolesRows,
+    settingsRows,
+    categoriesRows,
+    productsRows,
+    batchesRows,
+    promotionsRows,
+    ordersRows,
+    orderItemsRows,
+    statusHistoryRows,
+    stockMovementsRows,
+  ] = await Promise.all([
+    db.select().from(roles),
+    db.select().from(storeSettings),
+    db.select().from(categories),
+    db.select().from(products),
+    db.select().from(inventoryBatches),
+    db.select().from(promotions),
+    db.select().from(orders),
+    db.select().from(orderItems),
+    db.select().from(orderStatusHistory),
+    db.select().from(stockMovements),
+  ]);
+
+  const snapshot = {
+    schemaVersion: "1.0",
+    createdAt: now.toISOString(),
+    excludedSensitiveTables: ["users.password_hash", "password_reset_tokens", "rate_limits"],
+    tables: {
+      roles: rolesRows,
+      store_settings: settingsRows,
+      categories: categoriesRows,
+      products: productsRows,
+      inventory_batches: batchesRows,
+      promotions: promotionsRows,
+      orders: ordersRows,
+      order_items: orderItemsRows,
+      order_status_history: statusHistoryRows,
+      stock_movements: stockMovementsRows,
+    },
+  };
+
+  const counts = Object.fromEntries(
+    Object.entries(snapshot.tables).map(([table, rows]) => [table, rows.length]),
+  );
+
+  const dateStamp = now.toISOString().replace(/[:.]/g, "-");
+  const objectPath = `manual/fresh-backup-${dateStamp}.json`;
+  const snapshotJson = JSON.stringify(snapshot, null, 2);
+
+  const supaUrl = process.env.SUPABASE_URL?.trim().replace(/\/+$/, "") || "";
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() || "";
+  const backupBucket = process.env.SUPABASE_BACKUP_BUCKET?.trim() || "backups";
+
+  let storageUploaded = false;
+  let storageWarning: string | null = null;
+  if (supaUrl && serviceRoleKey) {
+    try {
+      const uploadRes = await fetch(
+        `${supaUrl}/storage/v1/object/${encodeURIComponent(backupBucket)}/${objectPath
+          .split("/")
+          .map((seg) => encodeURIComponent(seg))
+          .join("/")}`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${serviceRoleKey}`,
+            apikey: serviceRoleKey,
+            "Content-Type": "application/json",
+            "x-upsert": "true",
+          },
+          body: snapshotJson,
+        },
+      );
+      if (uploadRes.ok) {
+        storageUploaded = true;
+      } else {
+        storageWarning = `BACKUP_UPLOAD_HTTP_${uploadRes.status}`;
+      }
+    } catch {
+      storageWarning = "BACKUP_UPLOAD_FAILED";
+    }
+  } else {
+    storageWarning = "BACKUP_STORAGE_NOT_CONFIGURED";
+  }
+
+  await recordAuditLog(db, {
+    userId: actorId,
+    action: "manual_backup_completed",
+    entity: "system",
+    entityId: objectPath,
+    newValues: {
+      storageUploaded,
+      storageBucket: storageUploaded ? backupBucket : null,
+      storageWarning,
+      counts,
+    },
+  });
+
+  return {
+    backupId: objectPath,
+    createdAt: now.toISOString(),
+    storageUploaded,
+    storageBucket: storageUploaded ? backupBucket : null,
+    storageWarning,
+    counts,
+    snapshotJson,
+  };
+}
+
+export async function pgAdminImportProductsCsv(
+  rows: Array<{
+    name: string;
+    nameEn?: string;
+    categoryId: string;
+    priceHalalas: number;
+    salePriceHalalas?: number | null;
+    unit: string;
+    unitLabel: string;
+    step: number;
+    stock: number;
+    active?: boolean;
+    description?: string;
+    expiryDate?: string;
+    image?: string;
+  }>,
+  actorId?: unknown,
+) {
+  let importedCount = 0;
+  let updatedCount = 0;
+  const db = getDb();
+  const existingProducts = await db
+    .select({ id: products.id, name: products.name })
+    .from(products);
+  const byName = new Map(existingProducts.map((p) => [p.name.trim(), p.id]));
+
+  for (const row of rows) {
+    const cleanName = row.name.trim();
+    const existingId = byName.get(cleanName);
+    if (existingId) {
+      await pgAdminUpdateProduct(existingId, row, actorId);
+      updatedCount += 1;
+    } else {
+      const created = await pgAdminCreateProduct(row, actorId);
+      byName.set(cleanName, created.id);
+      importedCount += 1;
+    }
+  }
+
+  await recordAuditLog(db, {
+    userId: actorId,
+    action: "PRODUCTS_CSV_IMPORTED",
+    entity: "products",
+    entityId: "bulk_csv",
+    newValues: { importedCount, updatedCount, totalProcessed: rows.length },
+  });
+
+  return { importedCount, updatedCount };
+}
+
+export async function pgSeedDemoOrders(actorId?: unknown) {
+  const { runSeedDemoOrders } = await import("../db/seed-orders.ts");
+  return runSeedDemoOrders(getDb(), toUuidOrNull(actorId));
+}
+

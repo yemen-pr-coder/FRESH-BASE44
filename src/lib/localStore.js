@@ -77,6 +77,9 @@ const store = {
   ],
   Order: [],
   StockMovement: [],
+  InventoryBatch: [],
+  AuditLog: [],
+  Backup: [],
   PaymentWebhookEvent: [],
   PasswordResetToken: [],
 };

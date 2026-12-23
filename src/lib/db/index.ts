@@ -21,6 +21,7 @@ const TRANSIENT_PG_CODES = new Set([
   "08003",
   "08004",
   "08006",
+  "57014",
   "57P01",
   "57P02",
   "57P03",
@@ -37,6 +38,8 @@ const TRANSIENT_NODE_CODES = new Set([
   "CONNECT_TIMEOUT",
   "CONNECTION_CLOSED",
   "CONNECTION_ENDED",
+  "QUERY_TIMEOUT",
+  "QUEUE_TIMEOUT",
 ]);
 
 export interface GlobalDbConnectionCache {
@@ -52,6 +55,14 @@ export function getPgErrorCode(err: unknown): string {
   if (!err || typeof err !== "object") return "";
   const record = err as { code?: unknown; cause?: { code?: unknown } };
   return String(record.cause?.code ?? record.code ?? "");
+}
+
+export function isStatementTimeoutError(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  if (getPgErrorCode(err) === "57014") return true;
+  const record = err as { message?: unknown; cause?: { message?: unknown } };
+  const combined = `${String(record.message ?? "")} ${String(record.cause?.message ?? "")}`;
+  return /canceling statement due to statement timeout/i.test(combined);
 }
 
 /**
@@ -151,13 +162,16 @@ export function withConnectTimeoutParam(connectionString: string, timeoutSeconds
 
 export function isTransientDbError(err: unknown): boolean {
   if (!err || typeof err !== "object") return false;
+  if (isStatementTimeoutError(err)) return true;
   const record = err as { code?: unknown; cause?: { code?: unknown }; message?: unknown };
   const code = String(record.code ?? record.cause?.code ?? "");
   if (TRANSIENT_PG_CODES.has(code) || TRANSIENT_NODE_CODES.has(code)) {
     return true;
   }
   const msg = String(record.message ?? "");
-  return /ECONNRESET|ETIMEDOUT|CONNECT_TIMEOUT|Connection terminated unexpectedly/i.test(msg);
+  return /ECONNRESET|ETIMEDOUT|CONNECT_TIMEOUT|QUERY_TIMEOUT|QUEUE_TIMEOUT|Connection terminated unexpectedly/i.test(
+    msg,
+  );
 }
 
 /**
@@ -229,12 +243,32 @@ export function getDb(): Database {
     idle_timeout: opts.idle_timeout,
     connect_timeout: opts.connect_timeout,
     max_lifetime: opts.max_lifetime,
+    query_timeout: 12,
+    queue_timeout: 6,
+    cancel_timeout: 3,
+    keep_alive: 15,
     ...(opts.ssl !== undefined ? { ssl: opts.ssl } : {}),
   });
 
   const dbInstance = drizzle(sqlClient, { schema });
   globalForDb.__freshDbConnection = { sql: sqlClient, db: dbInstance };
   return dbInstance;
+}
+
+let lastPoolResetAt = 0;
+
+/**
+ * Recycles a stalled/wedged singleton PostgreSQL connection pool (throttled
+ * to once per 10s) so half-open TCP sockets cannot permanently block `max: 3`.
+ */
+export function schedulePoolResetOnTimeout(): void {
+  const now = Date.now();
+  if (now - lastPoolResetAt < 10_000) return;
+  const cached = globalForDb.__freshDbConnection;
+  if (!cached?.sql) return;
+  lastPoolResetAt = now;
+  globalForDb.__freshDbConnection = undefined;
+  Promise.resolve(cached.sql.end({ timeout: 2 })).catch(() => {});
 }
 
 export async function checkDatabaseConnection(dbInstance?: {

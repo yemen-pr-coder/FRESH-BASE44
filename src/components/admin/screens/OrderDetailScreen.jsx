@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { getRouteApi, useRouter } from "@tanstack/react-router";
+import { Link, getRouteApi, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { ArrowRight, Loader2, XCircle } from "lucide-react";
@@ -46,11 +46,16 @@ export function OrderDetailScreen() {
   return (
     <div>
       <PageHeader
+        breadcrumbs={[
+          { label: "لوحة التحكم", to: "/admin" },
+          { label: "الطلبات", to: "/admin/orders" },
+          { label: order.code || order.id },
+        ]}
         title={order.code || order.id}
         subtitle={order.customerName || "عميل"}
         action={
           <Button variant="outline" asChild className="min-h-[44px]">
-            <a href="/admin/orders"><ArrowRight size={16} /> رجوع للقائمة</a>
+            <Link to="/admin/orders"><ArrowRight size={16} /> رجوع للقائمة</Link>
           </Button>
         }
       />

@@ -20,9 +20,15 @@ export const Route = createFileRoute("/api/admin/upload-image")({
     middleware: [requireUserRoute],
     handlers: {
       POST: async ({ request, context }) => {
-        if (!hasAnyPermission(context.user, [PERMISSIONS.PRODUCTS_CREATE, PERMISSIONS.PRODUCTS_EDIT])) {
+        if (
+          !hasAnyPermission(context.user, [
+            PERMISSIONS.PRODUCTS_CREATE,
+            PERMISSIONS.PRODUCTS_EDIT,
+            PERMISSIONS.SETTINGS_EDIT,
+          ])
+        ) {
           return Response.json(
-            { error: "ليست لديك صلاحية رفع صور المنتجات" },
+            { error: "ليست لديك صلاحية رفع الصور" },
             { status: 403 },
           );
         }

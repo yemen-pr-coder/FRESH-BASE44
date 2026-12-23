@@ -794,6 +794,7 @@ const AdminListOrdersInput = z
     limit: z.number().int().min(1).max(100).default(20),
     status: z.string().max(32).optional(),
     search: z.string().max(120).optional(),
+    customerId: z.string().max(128).optional(),
   })
   .optional();
 
@@ -805,16 +806,19 @@ export const adminListOrders = createServerFn({ method: "GET" })
     const limit = data?.limit ?? 20;
     const status = data?.status;
     const search = data?.search;
+    const customerId = data?.customerId;
 
     if (hasPostgresDatabase()) {
       const { pgAdminListOrders } = await import("@/lib/server/pgStore.server.ts");
-      return pgAdminListOrders({ page, limit, status, search });
+      return pgAdminListOrders({ page, limit, status, search, customerId });
     }
     const allPage = await getStoreEntities().Order.filter({}, { sort: "-created_date", limit: 2000 });
     const cleanStatus = typeof status === "string" ? status.trim() : "";
+    const cleanCustomer = typeof customerId === "string" ? customerId.trim() : "";
     const cleanSearch = typeof search === "string" ? search.trim().toLowerCase() : "";
     const filtered = allPage.items.filter((o) => {
       if (cleanStatus && cleanStatus !== "all" && o.status !== cleanStatus) return false;
+      if (cleanCustomer && o.customerId !== cleanCustomer) return false;
       if (cleanSearch) {
         const hay = `${o.code || ""} ${o.customerName || ""} ${o.customerPhone || ""}`.toLowerCase();
         if (!hay.includes(cleanSearch)) return false;
@@ -945,6 +949,7 @@ const PromotionInput = z.object({
   startDate: z.string().max(40).optional(),
   endDate: z.string().max(40).optional(),
   active: z.boolean().optional(),
+  productIds: z.array(z.string().min(1).max(128)).max(200).optional(),
 });
 
 export const adminListPromotions = createServerFn({ method: "GET" })
@@ -1022,6 +1027,7 @@ const StoreSettingsInput = z.object({
   addressLine: z.string().max(200).optional(),
   openingHours: z.string().max(120).optional(),
   isOpen: z.boolean().optional(),
+  vatRate: z.number().min(0).max(1).optional(),
   minOrderHalalas: z.number().int().min(0).max(1_000_000).optional(),
   deliveryFeeHalalas: z.number().int().min(0).max(1_000_000).optional(),
   freeDeliveryOverHalalas: z.number().int().min(0).max(1_000_000).optional(),
@@ -1336,3 +1342,366 @@ export const adminGetHealthStatus = createServerFn({ method: "GET" })
 export const getServerInfo = createServerFn({ method: "GET" }).handler(async () => ({
   renderedAt: new Date().toISOString(),
 }));
+
+// ---------------------------------------------------------------------------
+// Extended Admin Modules (Customers, Reports, Audit Logs, Inventory Batches,
+// User Delete/Logs, Backups, CSV Import/Export, Demo Orders Seeder)
+// ---------------------------------------------------------------------------
+
+export const adminListCustomers = createServerFn({ method: "GET" })
+  .middleware([requirePermission(PERMISSIONS.ORDERS_VIEW)])
+  .handler(async () => {
+    if (hasPostgresDatabase()) {
+      const { pgAdminListCustomers } = await import("@/lib/server/pgStore.server.ts");
+      return pgAdminListCustomers();
+    }
+    const [usersPage, ordersPage] = await Promise.all([
+      getStoreEntities().User.filter({ role: "customer" }, { limit: 500 }),
+      getStoreEntities().Order.filter({}, { sort: "-created_date", limit: 2000 }),
+    ]);
+    return usersPage.items.map((u) => {
+      const userOrders = ordersPage.items.filter((o) => o.customerId === u.id);
+      const validOrders = userOrders.filter((o) => o.status !== "cancelled");
+      return {
+        id: u.id,
+        email: u.email,
+        name: userOrders[0]?.customerName || u.email.split("@")[0],
+        phone: userOrders[0]?.customerPhone || "",
+        city: userOrders[0]?.city || "",
+        isActive: u.isActive !== false,
+        ordersCount: userOrders.length,
+        completedCount: userOrders.filter((o) => o.status === "delivered").length,
+        totalSalesHalalas: validOrders.reduce((s, o) => s + Number(o.totalHalalas || o.totalAmount || 0), 0),
+        lastOrderAt: userOrders[0]?.created_date || null,
+        lastOrderCode: userOrders[0]?.code || null,
+        createdAt: u.created_date || new Date().toISOString(),
+      };
+    });
+  });
+
+const ReportsInput = z
+  .object({
+    days: z.number().int().min(7).max(90).default(30),
+  })
+  .optional();
+
+export const adminGetReports = createServerFn({ method: "GET" })
+  .middleware([requirePermission(PERMISSIONS.ORDERS_VIEW)])
+  .validator((raw) => ReportsInput.parse(raw))
+  .handler(async ({ data }) => {
+    const days = data?.days ?? 30;
+    if (hasPostgresDatabase()) {
+      const { pgAdminGetReports } = await import("@/lib/server/pgStore.server.ts");
+      return pgAdminGetReports(days);
+    }
+    const [ordersPage, usersPage] = await Promise.all([
+      getStoreEntities().Order.filter({}, { sort: "-created_date", limit: 2000 }),
+      getStoreEntities().User.filter({ role: "customer" }, { limit: 500 }),
+    ]);
+    const valid = ordersPage.items.filter((o) => o.status !== "cancelled");
+    const totalSalesHalalas = valid.reduce((s, o) => s + Number(o.totalHalalas || 0), 0);
+    const today = new Date().toISOString().slice(0, 10);
+    const dailySeries = Array.from({ length: days }, (_, idx) => {
+      const d = new Date(Date.now() - (days - 1 - idx) * 86_400_000).toISOString().slice(0, 10);
+      const dayOrders = valid.filter((o) => String(o.created_date || "").slice(0, 10) === d);
+      return {
+        date: d,
+        salesHalalas: dayOrders.reduce((s, o) => s + Number(o.totalHalalas || 0), 0),
+        ordersCount: dayOrders.length,
+      };
+    });
+    return {
+      days,
+      summary: {
+        todaySalesHalalas: valid
+          .filter((o) => String(o.created_date || "").slice(0, 10) === today)
+          .reduce((s, o) => s + Number(o.totalHalalas || 0), 0),
+        weekSalesHalalas: totalSalesHalalas,
+        monthSalesHalalas: totalSalesHalalas,
+        totalSalesHalalas,
+        todayOrders: ordersPage.items.filter((o) => String(o.created_date || "").slice(0, 10) === today).length,
+        weekOrders: ordersPage.items.length,
+        monthOrders: ordersPage.items.length,
+        totalOrders: ordersPage.items.length,
+        deliveredOrders: ordersPage.items.filter((o) => o.status === "delivered").length,
+        cancelledOrders: ordersPage.items.filter((o) => o.status === "cancelled").length,
+        activeCustomers: new Set(valid.map((o) => o.customerId).filter(Boolean)).size,
+        totalCustomers: usersPage.items.length,
+        conversionRate: 0,
+      },
+      dailySeries,
+      topProducts: [],
+      topCustomers: [],
+    };
+  });
+
+const AuditLogsInput = z
+  .object({
+    page: z.number().int().min(1).default(1),
+    limit: z.number().int().min(1).max(100).default(25),
+    entity: z.string().max(80).optional(),
+    action: z.string().max(100).optional(),
+    userId: z.string().max(128).optional(),
+    dateFrom: z.string().max(32).optional(),
+    dateTo: z.string().max(32).optional(),
+  })
+  .optional();
+
+export const adminListAuditLogs = createServerFn({ method: "GET" })
+  .middleware([requirePermission(PERMISSIONS.SETTINGS_EDIT)])
+  .validator((raw) => AuditLogsInput.parse(raw))
+  .handler(async ({ data }) => {
+    if (hasPostgresDatabase()) {
+      const { pgAdminListAuditLogs } = await import("@/lib/server/pgStore.server.ts");
+      return pgAdminListAuditLogs(data || {});
+    }
+    const page = data?.page ?? 1;
+    const limit = data?.limit ?? 25;
+    const logs = await getStoreEntities().AuditLog.filter({}, { sort: "-created_date", limit: 500 });
+    return {
+      items: logs.items.slice((page - 1) * limit, page * limit),
+      total: logs.items.length,
+      page,
+      limit,
+      totalPages: Math.max(1, Math.ceil(logs.items.length / limit)),
+      filters: { entities: [], actions: [] },
+    };
+  });
+
+const InventoryOverviewInput = z
+  .object({
+    page: z.number().int().min(1).default(1),
+    limit: z.number().int().min(1).max(100).default(20),
+    productId: z.string().max(128).optional(),
+    type: z.string().max(64).optional(),
+  })
+  .optional();
+
+export const adminListInventoryOverview = createServerFn({ method: "GET" })
+  .middleware([requireAdminPanel])
+  .validator((raw) => InventoryOverviewInput.parse(raw))
+  .handler(async ({ data }) => {
+    if (hasPostgresDatabase()) {
+      const { pgAdminListInventoryOverview } = await import("@/lib/server/pgStore.server.ts");
+      return pgAdminListInventoryOverview(data || {});
+    }
+    const page = data?.page ?? 1;
+    const limit = data?.limit ?? 20;
+    const [prods, batches, moves] = await Promise.all([
+      getStoreEntities().Product.filter({}, { sort: "sortOrder", limit: 500 }),
+      getStoreEntities().InventoryBatch.filter({}, { sort: "expiryDate", limit: 200 }),
+      getStoreEntities().StockMovement.filter({}, { sort: "-created_date", limit: 500 }),
+    ]);
+    return {
+      products: prods.items,
+      batches: batches.items,
+      movementsPage: {
+        items: moves.items.slice((page - 1) * limit, page * limit),
+        total: moves.items.length,
+        page,
+        limit,
+        totalPages: Math.max(1, Math.ceil(moves.items.length / limit)),
+      },
+    };
+  });
+
+const AddInventoryBatchInput = z.object({
+  productId: z.string().min(1).max(128),
+  quantity: z.number().positive().max(100_000),
+  expiryDate: z.string().min(8).max(32),
+  costPriceHalalas: z.number().int().min(0).max(10_000_000).default(0),
+  reason: z.string().max(200).optional(),
+});
+
+export const adminAddInventoryBatch = createServerFn({ method: "POST" })
+  .middleware([requirePermission(PERMISSIONS.PRODUCTS_EDIT)])
+  .validator(AddInventoryBatchInput)
+  .handler(async ({ data, context }) => {
+    if (hasPostgresDatabase()) {
+      const { pgAdminAddInventoryBatch } = await import("@/lib/server/pgStore.server.ts");
+      const batch = await pgAdminAddInventoryBatch(data, context.user?.id);
+      invalidateStorefrontCache("products");
+      return batch;
+    }
+    const entities = getStoreEntities();
+    const product = await entities.Product.get(data.productId);
+    const prevStock = Number(product.stock || 0);
+    const nextStock = Number((prevStock + data.quantity).toFixed(3));
+    const batch = await entities.InventoryBatch.create({
+      productId: data.productId,
+      quantity: data.quantity,
+      expiryDate: data.expiryDate,
+      costPriceHalalas: data.costPriceHalalas,
+    });
+    await entities.Product.update(data.productId, {
+      stock: nextStock,
+      expiryDate: data.expiryDate,
+    });
+    await entities.StockMovement.create(
+      buildMovement({
+        productId: data.productId,
+        type: MOVEMENT_TYPES.PURCHASE_RECEIVE,
+        quantityChange: data.quantity,
+        stockBefore: prevStock,
+        stockAfter: nextStock,
+        reason: data.reason || `استلام دفعة (${data.expiryDate})`,
+        actor: context.user?.id || "admin",
+      }),
+    );
+    invalidateStorefrontCache("products");
+    return { ...batch, stockAfter: nextStock };
+  });
+
+export const adminDeleteUser = createServerFn({ method: "POST" })
+  .middleware([requirePermission(PERMISSIONS.USERS_MANAGE)])
+  .validator(IdParam)
+  .handler(async ({ data, context }) => {
+    if (data.id === context.user?.id) {
+      throw Object.assign(new Error("لا يمكن حذف حسابك النشط حالياً"), { status: 400 });
+    }
+    if (hasPostgresDatabase()) {
+      const { pgAdminDeleteUser } = await import("@/lib/server/pgStore.server.ts");
+      const result = await pgAdminDeleteUser(data.id, context.user?.id);
+      invalidateUserSessionCache(data.id);
+      return result;
+    }
+    await getStoreEntities().User.delete(data.id);
+    invalidateUserSessionCache(data.id);
+    return { ok: true };
+  });
+
+export const adminGetUserAuditLogs = createServerFn({ method: "GET" })
+  .middleware([requirePermission(PERMISSIONS.USERS_MANAGE)])
+  .validator(IdParam)
+  .handler(async ({ data }) => {
+    if (hasPostgresDatabase()) {
+      const { pgAdminGetUserAuditLogs } = await import("@/lib/server/pgStore.server.ts");
+      return pgAdminGetUserAuditLogs(data.id);
+    }
+    const page = await getStoreEntities().AuditLog.filter({}, { sort: "-created_date", limit: 100 });
+    return page.items.filter((a) => a.userId === data.id || a.entityId === data.id);
+  });
+
+export const adminListBackups = createServerFn({ method: "GET" })
+  .middleware([requirePermission(PERMISSIONS.SETTINGS_EDIT)])
+  .handler(async () => {
+    if (hasPostgresDatabase()) {
+      const { pgAdminListBackups } = await import("@/lib/server/pgStore.server.ts");
+      return pgAdminListBackups();
+    }
+    const page = await getStoreEntities().Backup.filter({}, { sort: "-created_date", limit: 25 });
+    return page.items;
+  });
+
+export const adminTriggerBackup = createServerFn({ method: "POST" })
+  .middleware([requirePermission(PERMISSIONS.SETTINGS_EDIT)])
+  .handler(async ({ context }) => {
+    if (hasPostgresDatabase()) {
+      const { pgAdminTriggerManualBackup } = await import("@/lib/server/pgStore.server.ts");
+      return pgAdminTriggerManualBackup(context.user?.id);
+    }
+    const now = new Date().toISOString();
+    const productsList = await getStoreEntities().Product.list("sortOrder", 500);
+    const ordersList = await getStoreEntities().Order.list("-created_date", 500);
+    const snapshot = {
+      schemaVersion: "1.0",
+      createdAt: now,
+      tables: { products: productsList, orders: ordersList },
+    };
+    const rec = await getStoreEntities().Backup.create({
+      backupId: `local/fresh-backup-${Date.now()}.json`,
+      type: "يدوي",
+      actorEmail: context.user?.email || "admin",
+      storageUploaded: false,
+      counts: { products: productsList.length, orders: ordersList.length },
+    });
+    return {
+      ...rec,
+      snapshotJson: JSON.stringify(snapshot, null, 2),
+    };
+  });
+
+export const adminExportProductsCsv = createServerFn({ method: "GET" })
+  .middleware([requirePermission(PERMISSIONS.PRODUCTS_EDIT)])
+  .handler(async () => {
+    const { formatProductsCsv } = await import("@/lib/adminCsv");
+    const items = hasPostgresDatabase()
+      ? await (await import("@/lib/server/pgStore.server.ts")).pgListProducts(false)
+      : (await getStoreEntities().Product.filter({}, { sort: "sortOrder", limit: 1000 })).items;
+    return {
+      filename: `fresh-products-${new Date().toISOString().slice(0, 10)}.csv`,
+      csv: formatProductsCsv(items),
+      count: items.length,
+    };
+  });
+
+const ImportProductsCsvInput = z.object({
+  csvText: z.string().min(1).max(2_000_000),
+});
+
+export const adminImportProductsCsv = createServerFn({ method: "POST" })
+  .middleware([requirePermission(PERMISSIONS.PRODUCTS_EDIT)])
+  .validator(ImportProductsCsvInput)
+  .handler(async ({ data, context }) => {
+    const { parseProductsCsv } = await import("@/lib/adminCsv");
+    const parsed = parseProductsCsv(data.csvText);
+    if (parsed.errors.length > 0 && parsed.rows.length === 0) {
+      throw Object.assign(new Error(parsed.errors[0] || "ملف CSV غير صالح"), { status: 400 });
+    }
+    if (parsed.rows.length === 0) {
+      throw Object.assign(new Error("لا توجد صفوف صالحة للاستيراد"), { status: 400 });
+    }
+
+    if (hasPostgresDatabase()) {
+      const { pgAdminImportProductsCsv } = await import("@/lib/server/pgStore.server.ts");
+      const res = await pgAdminImportProductsCsv(parsed.rows, context.user?.id);
+      invalidateStorefrontCache("products");
+      return { ...res, skippedErrors: parsed.errors };
+    }
+
+    const entities = getStoreEntities();
+    let importedCount = 0;
+    let updatedCount = 0;
+    const existing = await entities.Product.list("sortOrder", 1000);
+    const byName = new Map(existing.map((p) => [String(p.name || "").trim(), p.id]));
+    for (const row of parsed.rows) {
+      const id = byName.get(row.name.trim());
+      if (id) {
+        await entities.Product.update(id, row);
+        updatedCount += 1;
+      } else {
+        await entities.Product.create(row);
+        importedCount += 1;
+      }
+    }
+    invalidateStorefrontCache("products");
+    return { importedCount, updatedCount, skippedErrors: parsed.errors };
+  });
+
+export const adminSeedDemoOrders = createServerFn({ method: "POST" })
+  .middleware([requirePermission(PERMISSIONS.ORDERS_MANAGE)])
+  .handler(async ({ context }) => {
+    if (hasPostgresDatabase()) {
+      const { pgSeedDemoOrders } = await import("@/lib/server/pgStore.server.ts");
+      return pgSeedDemoOrders(context.user?.id);
+    }
+    const productsList = await getStoreEntities().Product.list("sortOrder", 10);
+    if (productsList.length === 0) {
+      return { createdCount: 0, skippedCount: 0 };
+    }
+    const sample = productsList[0];
+    await getStoreEntities().Order.create({
+      code: `FRESH-${Math.floor(9000 + Math.random() * 900)}`,
+      status: "placed",
+      customerName: "سارة العتيبي",
+      customerPhone: "0551122334",
+      city: "الرياض",
+      addressLabel: "حي النرجس",
+      addressDetails: "طريق أنس بن مالك",
+      items: [{ productId: sample.id, name: sample.name, unitLabel: sample.unitLabel, quantity: 2, priceHalalas: sample.priceHalalas }],
+      totalHalalas: sample.priceHalalas * 2,
+      paymentMethodId: "cash",
+      paymentStatus: "pending",
+    });
+    return { createdCount: 1, skippedCount: 0 };
+  });

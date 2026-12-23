@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { getRouteApi, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { Plus, Pencil, Trash2 } from "lucide-react";
+import { Plus, Pencil, Trash2, Search, Tags } from "lucide-react";
 import { toast } from "sonner";
 import {
   adminCreateCategory, adminUpdateCategory, adminDeleteCategory,
@@ -37,11 +37,20 @@ export function CategoriesScreen() {
   const updateFn = useServerFn(adminUpdateCategory);
   const deleteFn = useServerFn(adminDeleteCategory);
 
+  const [q, setQ] = useState("");
   const [form, setForm] = useState(emptyForm());
   const [editing, setEditing] = useState(null);
   const [saving, setSaving] = useState(false);
 
   const countBy = (slug) => products.filter((p) => p.categoryId === slug).length;
+
+  const filtered = useMemo(() => {
+    const t = q.trim().toLowerCase();
+    if (!t) return categories;
+    return categories.filter(
+      (c) => c.name.toLowerCase().includes(t) || c.slug.toLowerCase().includes(t),
+    );
+  }, [categories, q]);
 
   const create = async (e) => {
     e.preventDefault();
@@ -95,11 +104,15 @@ export function CategoriesScreen() {
   };
 
   return (
-    <div>
-      <PageHeader title="الفئات" subtitle={`${categories.length} فئة`} />
+    <div className="space-y-6">
+      <PageHeader
+        breadcrumbs={[{ label: "لوحة التحكم", to: "/admin" }, { label: "الفئات" }]}
+        title="الفئات"
+        subtitle={`${categories.length} فئة`}
+      />
 
       {canEdit && (
-        <form onSubmit={create} className="rounded-2xl border border-border bg-card p-4 mb-6 max-w-xl">
+        <form onSubmit={create} className="rounded-2xl border border-border bg-card p-4 max-w-2xl">
           <p className="font-bold text-sm mb-3">إضافة فئة جديدة</p>
           <div className="grid sm:grid-cols-3 gap-3">
             <div className="space-y-1">
@@ -115,53 +128,66 @@ export function CategoriesScreen() {
               <Input value={form.emoji} onChange={(e) => setForm({ ...form, emoji: e.target.value })} />
             </div>
           </div>
-          <Button type="submit" disabled={saving} className="mt-3 min-h-[44px]">
+          <Button type="submit" disabled={saving} className="mt-3 min-h-[44px] gap-1.5">
             <Plus size={16} /> إضافة
           </Button>
         </form>
       )}
 
+      <div className="relative max-w-sm">
+        <Search className="absolute top-1/2 -translate-y-1/2 start-3 text-muted-foreground" size={16} />
+        <Input
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder="ابحث في الفئات..."
+          className="ps-9"
+        />
+      </div>
+
       <div className="space-y-2">
-        {categories.length === 0 ? (
-          <div className="text-center text-sm text-muted-foreground py-16 border border-dashed border-border rounded-2xl">
-            لا توجد فئات.
+        {filtered.length === 0 ? (
+          <div className="text-center text-sm text-muted-foreground py-16 border border-dashed border-border rounded-2xl space-y-2">
+            <Tags className="mx-auto text-muted-foreground" size={30} />
+            <p>لا توجد فئات مطابقة.</p>
           </div>
-        ) : categories.map((c) => (
-          <div key={c.id} className="rounded-2xl border border-border bg-card p-3 flex items-center gap-3">
-            <div className="w-12 h-12 rounded-xl bg-muted grid place-items-center text-2xl">{c.emoji}</div>
-            <div className="flex-1 min-w-0">
+        ) : filtered.map((c) => (
+          <div key={c.id} className="rounded-2xl border border-border bg-card p-3 flex flex-wrap items-center gap-3">
+            <div className="w-12 h-12 rounded-xl bg-muted grid place-items-center text-2xl shrink-0">{c.emoji}</div>
+            <div className="flex-1 min-w-[140px]">
               <p className="font-semibold">{c.name}</p>
-              <p className="text-xs text-muted-foreground" dir="ltr">{c.slug} · {countBy(c.slug)} منتجات</p>
+              <p className="text-xs text-muted-foreground tabular-nums" dir="ltr">{c.slug} · {countBy(c.slug)} منتجات</p>
             </div>
-            {canEdit && (
-              <>
-                <Switch checked={c.active} onCheckedChange={async (v) => { await updateFn({ data: { id: c.id, active: v } }); router.invalidate(); }} />
-                <button type="button" onClick={() => setEditing({ id: c.id, name: c.name, emoji: c.emoji, slug: c.slug, active: c.active, sortOrder: c.sortOrder || 0 })} aria-label="تعديل" className="p-2 min-h-[44px] min-w-[44px] grid place-items-center hover:bg-muted rounded-lg">
-                  <Pencil size={16} />
-                </button>
-              </>
-            )}
-            {canDelete && (
-              <AlertDialog>
-                <AlertDialogTrigger asChild>
-                  <button type="button" aria-label="حذف" className="p-2 min-h-[44px] min-w-[44px] grid place-items-center hover:bg-destructive/10 rounded-lg">
-                    <Trash2 size={16} className="text-destructive" />
+            <div className="flex items-center gap-2">
+              {canEdit && (
+                <>
+                  <Switch checked={c.active} onCheckedChange={async (v) => { await updateFn({ data: { id: c.id, active: v } }); router.invalidate(); }} />
+                  <button type="button" onClick={() => setEditing({ id: c.id, name: c.name, emoji: c.emoji, slug: c.slug, active: c.active, sortOrder: c.sortOrder || 0 })} aria-label="تعديل" className="p-2 min-h-[44px] min-w-[44px] grid place-items-center hover:bg-muted rounded-lg">
+                    <Pencil size={16} />
                   </button>
-                </AlertDialogTrigger>
-                <AlertDialogContent>
-                  <AlertDialogHeader>
-                    <AlertDialogTitle>حذف الفئة</AlertDialogTitle>
-                    <AlertDialogDescription>
-                      {countBy(c.slug) > 0 ? "لا يمكن حذف فئة تحتوي على منتجات." : `سيتم حذف "${c.name}" نهائياً.`}
-                    </AlertDialogDescription>
-                  </AlertDialogHeader>
-                  <AlertDialogFooter>
-                    <AlertDialogCancel>إلغاء</AlertDialogCancel>
-                    <AlertDialogAction onClick={() => remove(c.id, countBy(c.slug))} disabled={countBy(c.slug) > 0}>تأكيد الحذف</AlertDialogAction>
-                  </AlertDialogFooter>
-                </AlertDialogContent>
-              </AlertDialog>
-            )}
+                </>
+              )}
+              {canDelete && (
+                <AlertDialog>
+                  <AlertDialogTrigger asChild>
+                    <button type="button" aria-label="حذف" className="p-2 min-h-[44px] min-w-[44px] grid place-items-center hover:bg-destructive/10 rounded-lg">
+                      <Trash2 size={16} className="text-destructive" />
+                    </button>
+                  </AlertDialogTrigger>
+                  <AlertDialogContent>
+                    <AlertDialogHeader>
+                      <AlertDialogTitle>حذف الفئة</AlertDialogTitle>
+                      <AlertDialogDescription>
+                        {countBy(c.slug) > 0 ? "لا يمكن حذف فئة تحتوي على منتجات." : `سيتم حذف "${c.name}" نهائياً.`}
+                      </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel>إلغاء</AlertDialogCancel>
+                      <AlertDialogAction onClick={() => remove(c.id, countBy(c.slug))} disabled={countBy(c.slug) > 0}>تأكيد الحذف</AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
+              )}
+            </div>
           </div>
         ))}
       </div>

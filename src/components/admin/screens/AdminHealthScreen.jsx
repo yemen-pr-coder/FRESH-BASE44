@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { getRouteApi, useRouter } from "@tanstack/react-router";
 import {
   Activity,
@@ -79,7 +79,7 @@ function HealthCard({ title, icon: CardIcon, status, message, details }) {
         {details.map(([label, value]) => (
           <div key={label} className="flex items-center justify-between gap-3 px-3 py-2">
             <dt className="text-muted-foreground">{label}</dt>
-            <dd className="font-semibold text-foreground" dir="ltr">
+            <dd className="font-semibold text-foreground tabular-nums" dir="ltr">
               {value}
             </dd>
           </div>
@@ -94,58 +94,59 @@ export function AdminHealthScreen() {
   const { health } = routeApi.useLoaderData();
   const [refreshing, setRefreshing] = useState(false);
 
-  const handleRefresh = async () => {
+  const handleRefresh = useCallback(async () => {
     setRefreshing(true);
     try {
       await router.invalidate();
     } finally {
       setRefreshing(false);
     }
-  };
+  }, [router]);
 
   const overallBanner =
     health.overall === "healthy"
       ? {
           label: "جميع الأنظمة الحيوية متصلة وتعمل بشكل طبيعي",
-          classes: "border-emerald-500/30 bg-emerald-500/10 text-emerald-800",
+          classes: "border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300",
         }
       : health.overall === "incident"
         ? {
-            label: "يوجد عطل في أحد المكوّنات الأساسية — راجع التفاصيل أدناه وRUNBOOK.md",
+            label: "يوجد عطل في أحد المكوّنات الأساسية — راجع التفاصيل أدناه",
             classes: "border-destructive/40 bg-destructive/10 text-destructive",
           }
         : {
-            label: "النظام يعمل في الوضع الاحتياطي / التجريبي لبعض الخدمات",
-            classes: "border-amber-500/30 bg-amber-500/10 text-amber-800",
+            label: "النظام يعمل في الوضع الاحتياطي لبعض الخدمات",
+            classes: "border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300",
           };
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <PageHeader
-          title="صحة النظام والخدمات (Health)"
-          subtitle="مراقبة مباشرة لحالة قاعدة البيانات وتخزين الوسائط وبوابة الدفع"
-        />
-        <Button
-          type="button"
-          variant="outline"
-          onClick={handleRefresh}
-          disabled={refreshing}
-          className="gap-2 min-h-[44px]"
-        >
-          <RefreshCw size={16} className={refreshing ? "animate-spin" : ""} aria-hidden="true" />
-          تحديث الفحص
-        </Button>
-      </div>
+      <PageHeader
+        breadcrumbs={[{ label: "لوحة التحكم", to: "/admin" }, { label: "صحة النظام" }]}
+        title="صحة النظام والخدمات (Health)"
+        subtitle="مراقبة مباشرة لحالة قاعدة البيانات وتخزين الوسائط وبوابة الدفع"
+        action={
+          <Button
+            type="button"
+            variant="outline"
+            onClick={handleRefresh}
+            disabled={refreshing}
+            className="gap-2 min-h-[44px]"
+          >
+            <RefreshCw size={16} className={refreshing ? "animate-spin" : ""} aria-hidden="true" />
+            تحديث الفحص
+          </Button>
+        }
+      />
 
       <div className={`rounded-2xl border px-4 py-3 text-sm font-semibold flex flex-wrap items-center justify-between gap-2 ${overallBanner.classes}`}>
         <span>{overallBanner.label}</span>
-        <span className="text-xs opacity-80" dir="ltr">
+        <span className="text-xs opacity-80 tabular-nums" dir="ltr">
           Checked: {new Date(health.checkedAt).toLocaleString("ar-SA")}
         </span>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <HealthCard
           title="قاعدة البيانات (PostgreSQL)"
           icon={Database}

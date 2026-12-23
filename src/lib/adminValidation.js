@@ -121,6 +121,7 @@ export const DEFAULT_STORE_SETTINGS = {
   addressLine: "الرياض، المملكة العربية السعودية",
   openingHours: "٨ص – ١٢م يومياً",
   isOpen: true,
+  vatRate: 0.15,
   minOrderHalalas: 2000,
   deliveryFeeHalalas: 1500,
   freeDeliveryOverHalalas: 10000,
@@ -152,6 +153,13 @@ export function validateStoreSettings(input) {
   if ((input?.openingHours ?? "").toString().length > 120) errors.openingHours = "ساعات العمل طويلة جداً";
   if ((input?.logo ?? "").toString().length > 500) errors.logo = "رابط الشعار طويل جداً";
 
+  if (input?.vatRate !== undefined) {
+    const vat = Number(input.vatRate);
+    if (!Number.isFinite(vat) || vat < 0 || vat > 1) {
+      errors.vatRate = "نسبة الضريبة يجب أن تكون بين 0٪ و 100٪";
+    }
+  }
+
   for (const [key, label] of [
     ["minOrderHalalas", "الحد الأدنى للطلب"],
     ["deliveryFeeHalalas", "رسوم التوصيل"],
@@ -163,8 +171,6 @@ export function validateStoreSettings(input) {
     else if (value > 1000000) errors[key] = `${label} كبير جداً`;
   }
 
-  // Optional: the free-delivery threshold is not exposed in the settings form,
-  // so it is validated only when a caller supplies it.
   if (input?.freeDeliveryOverHalalas !== undefined) {
     const threshold = Number(input.freeDeliveryOverHalalas);
     if (!Number.isInteger(threshold) || threshold < 0 || threshold > 1000000) {

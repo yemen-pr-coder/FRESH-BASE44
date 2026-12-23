@@ -14,7 +14,8 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "check:db": "tsx src/lib/db/check.ts",
-    "seed": "tsx src/lib/db/seed.ts"
+    "seed": "tsx src/lib/db/seed.ts",
+    "seed:orders": "tsx src/lib/db/seed-orders.ts"
   },
   "dependencies": {
     "@radix-ui/react-accordion": "^1.2.3",

@@ -45,7 +45,7 @@ describe("P2 Post-Launch Enhancements", () => {
     const adminRouteFiles = readdirSync(path.resolve("src/routes")).filter(
       (f) => f === "admin.jsx" || (f.startsWith("admin.") && f.endsWith(".jsx")),
     );
-    expect(adminRouteFiles.length).toBe(13);
+    expect(adminRouteFiles.length).toBe(19);
 
     for (const file of adminRouteFiles) {
       const content = readFileSync(path.resolve("src/routes", file), "utf8");

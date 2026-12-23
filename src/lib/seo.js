@@ -13,12 +13,19 @@ export const PUBLIC_CACHE_HEADERS = {
  * Resolves a deterministic site origin shared cleanly between SSR and hydration.
  */
 export function getSiteOrigin() {
+  const vercelProdHost =
+    typeof process !== "undefined" && process.env?.VERCEL_PROJECT_PRODUCTION_URL
+      ? `https://${String(process.env.VERCEL_PROJECT_PRODUCTION_URL).replace(/^https?:\/\//i, "")}`
+      : "";
   const configured =
     (typeof import.meta !== "undefined" && import.meta.env?.VITE_SITE_URL) ||
     (typeof process !== "undefined" && process.env?.APP_URL) ||
+    vercelProdHost ||
     (typeof window !== "undefined" && window.location?.origin) ||
     "https://fresh.sa";
-  return String(configured).replace(/\/+$/, "");
+  const raw = String(configured).trim().replace(/\/+$/, "");
+  if (!raw) return "https://fresh.sa";
+  return /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
 }
 
 export function normalizeCanonicalPath(path = "/") {

@@ -77,4 +77,21 @@ describe("SEO utilities", () => {
     expect(crumbs.itemListElement[0].position).toBe(1);
     expect(crumbs.itemListElement[1].item).toBe(`${origin}/categories`);
   });
+
+  it("normalizes host-only APP_URL / VERCEL_PROJECT_PRODUCTION_URL to https:// origin", () => {
+    const prevApp = process.env.APP_URL;
+    const prevVercel = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+    try {
+      process.env.APP_URL = "fresh-base-44.vercel.app/";
+      expect(getSiteOrigin()).toBe("https://fresh-base-44.vercel.app");
+      delete process.env.APP_URL;
+      process.env.VERCEL_PROJECT_PRODUCTION_URL = "fresh-base-44.vercel.app";
+      expect(getSiteOrigin()).toBe("https://fresh-base-44.vercel.app");
+    } finally {
+      if (prevApp === undefined) delete process.env.APP_URL;
+      else process.env.APP_URL = prevApp;
+      if (prevVercel === undefined) delete process.env.VERCEL_PROJECT_PRODUCTION_URL;
+      else process.env.VERCEL_PROJECT_PRODUCTION_URL = prevVercel;
+    }
+  });
 });

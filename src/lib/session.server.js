@@ -566,11 +566,20 @@ export async function authenticateUserCredentials(email, password) {
   const normalizedEmail = String(email || "").trim().toLowerCase();
   if (!normalizedEmail || !password) return null;
 
+  const envEmail = process.env.SEED_ADMIN_EMAIL?.trim().toLowerCase();
+  const envPassword = process.env.SEED_ADMIN_PASSWORD?.trim();
+  const matchesEnvAdmin = (() => {
+    if (!envEmail || !envPassword || envEmail !== normalizedEmail) return false;
+    const a = Buffer.from(password, "utf8");
+    const b = Buffer.from(envPassword, "utf8");
+    return a.length === b.length && timingSafeEqual(a, b);
+  })();
+
   // 1. Verify against PostgreSQL users table when DATABASE_URL is configured
   if (process.env.DATABASE_URL?.trim()) {
     try {
       const { getDb } = await import("@/lib/db/index.ts");
-      const { users } = await import("@/lib/db/schema.ts");
+      const { roles, users } = await import("@/lib/db/schema.ts");
       const db = getDb();
       const [found] = await db
         .select({
@@ -584,9 +593,39 @@ export async function authenticateUserCredentials(email, password) {
         .where(eq(users.email, normalizedEmail))
         .limit(1);
 
-      if (found && found.isActive && verifyScryptHash(password, found.passwordHash)) {
-        return { id: found.id, email: found.email, role: found.role };
+      if (found) {
+        if (!found.isActive) return null;
+        if (verifyScryptHash(password, found.passwordHash)) {
+          return { id: found.id, email: found.email, role: found.role };
+        }
+        return null;
       }
+
+      if (matchesEnvAdmin) {
+        const passwordHash = hashPasswordScrypt(envPassword);
+        await db
+          .insert(roles)
+          .values({ name: "admin", description: "مدير النظام الكامل" })
+          .onConflictDoNothing({ target: roles.name });
+        await db
+          .insert(users)
+          .values({
+            email: envEmail,
+            passwordHash,
+            role: "admin",
+            isActive: true,
+          })
+          .onConflictDoNothing({ target: users.email });
+        const [provisioned] = await db
+          .select({ id: users.id, email: users.email, role: users.role, isActive: users.isActive })
+          .from(users)
+          .where(eq(users.email, envEmail))
+          .limit(1);
+        if (provisioned && provisioned.isActive) {
+          return { id: provisioned.id, email: provisioned.email, role: provisioned.role };
+        }
+      }
+
       return null;
     } catch (err) {
       const { getPgErrorCode } = await import("@/lib/db/index.ts");
@@ -594,14 +633,9 @@ export async function authenticateUserCredentials(email, password) {
     }
   }
 
-  // 2. Configured server env admin credentials take precedence for matching admin email
-  const envEmail = process.env.SEED_ADMIN_EMAIL?.trim().toLowerCase();
-  const envPassword = process.env.SEED_ADMIN_PASSWORD?.trim();
-  if (envEmail && envPassword && envEmail === normalizedEmail) {
-    const a = Buffer.from(password, "utf8");
-    const b = Buffer.from(envPassword, "utf8");
-    const pwMatches = a.length === b.length && timingSafeEqual(a, b);
-    return pwMatches ? { id: "env-admin", email: envEmail, role: "admin" } : null;
+  // 2. Configured server env admin credentials when DB is absent/unmigrated
+  if (matchesEnvAdmin) {
+    return { id: "env-admin", email: envEmail, role: "admin" };
   }
 
   // 3. Fallback to first-run claimed preview admin if /admin/setup has been completed

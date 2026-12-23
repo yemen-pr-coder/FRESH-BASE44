@@ -123,6 +123,36 @@ describe("Customer Auth, Registration, & Real Order Tracking", () => {
     });
   });
 
+  it("returns structured 500 JSON on /api/auth/login when SESSION_SECRET is invalid in production", async () => {
+    delete process.env.DATABASE_URL;
+    process.env.SEED_ADMIN_EMAIL = "owner@fresh.sa";
+    process.env.SEED_ADMIN_PASSWORD = "OwnerPassword#2026";
+    const prevNodeEnv = process.env.NODE_ENV;
+    const prevSecret = process.env.SESSION_SECRET;
+    process.env.NODE_ENV = "production";
+    delete process.env.SESSION_SECRET;
+
+    try {
+      const loginPost = LoginRoute.options.server.handlers.POST;
+      const res = await loginPost({
+        request: new Request("https://fresh.sa/api/auth/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-forwarded-for": "10.0.0.19" },
+          body: JSON.stringify({ email: "owner@fresh.sa", password: "OwnerPassword#2026" }),
+        }),
+      });
+      expect(res.status).toBe(500);
+      const body = await res.json();
+      expect(body.code).toBe("SESSION_SECRET_INVALID");
+      expect(body.error).toContain("SESSION_SECRET");
+    } finally {
+      if (prevNodeEnv === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = prevNodeEnv;
+      if (prevSecret === undefined) delete process.env.SESSION_SECRET;
+      else process.env.SESSION_SECRET = prevSecret;
+    }
+  });
+
   it("enforces rate limiting on /api/auth/register and /api/auth/login", async () => {
     delete process.env.DATABASE_URL;
     const registerPost = RegisterRoute.options.server.handlers.POST;

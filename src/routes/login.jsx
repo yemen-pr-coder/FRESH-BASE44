@@ -61,9 +61,11 @@ function LoginScreen() {
 
       setError(
         payload?.error ||
-          (isAdminTarget
-            ? "بيانات دخول الإدارة غير صحيحة"
-            : "البريد الإلكتروني أو كلمة المرور غير صحيحة"),
+          (res.status >= 500
+            ? "حدث خطأ في الخادم أثناء تسجيل الدخول (500) — راجع إعدادات الخادم"
+            : isAdminTarget
+              ? "بيانات دخول الإدارة غير صحيحة"
+              : "البريد الإلكتروني أو كلمة المرور غير صحيحة"),
       );
       setBusy(false);
     } catch {
@@ -116,6 +118,14 @@ function LoginScreen() {
           placeholder="••••••••"
           disabled={busy}
         />
+        <div className="flex justify-end">
+          <Link
+            to="/forgot-password"
+            className="text-xs font-semibold text-action hover:underline"
+          >
+            نسيت كلمة المرور؟
+          </Link>
+        </div>
         {error && (
           <p role="alert" className="text-destructive text-sm font-medium">
             {error}

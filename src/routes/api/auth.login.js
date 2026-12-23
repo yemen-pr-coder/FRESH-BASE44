@@ -58,32 +58,47 @@ export const Route = createFileRoute("/api/auth/login")({
           );
         }
 
-        const user = await authenticateUserCredentials(
-          parsed.data.email,
-          parsed.data.password,
-        );
-        if (!user) {
+        try {
+          const user = await authenticateUserCredentials(
+            parsed.data.email,
+            parsed.data.password,
+          );
+          if (!user) {
+            return Response.json(
+              { error: "البريد الإلكتروني أو كلمة المرور غير صحيحة" },
+              { status: 401, headers: { "Cache-Control": "no-store" } },
+            );
+          }
+
+          const isHttps =
+            request.headers.get("x-forwarded-proto") === "https" ||
+            new URL(request.url).protocol === "https:";
+          const token = createSessionToken(user);
+
           return Response.json(
-            { error: "البريد الإلكتروني أو كلمة المرور غير صحيحة" },
-            { status: 401, headers: { "Cache-Control": "no-store" } },
+            { user },
+            {
+              status: 200,
+              headers: {
+                "Set-Cookie": buildSessionCookieHeader(token, { secure: isHttps }),
+                "Cache-Control": "no-store",
+              },
+            },
+          );
+        } catch (err) {
+          const rawMsg = String(err?.message || "");
+          const isSessionSecretErr = rawMsg.includes("SESSION_SECRET");
+          console.error("[FRESH] /api/auth/login error:", rawMsg.slice(0, 200));
+          return Response.json(
+            {
+              error: isSessionSecretErr
+                ? "إعداد SESSION_SECRET على الخادم غير مكتمل (مطلوب 32+ حرفاً في الإنتاج)"
+                : "تعذر إتمام تسجيل الدخول حالياً بسبب خطأ في الخادم أو قاعدة البيانات",
+              code: isSessionSecretErr ? "SESSION_SECRET_INVALID" : "AUTH_SERVER_ERROR",
+            },
+            { status: 500, headers: { "Cache-Control": "no-store" } },
           );
         }
-
-        const isHttps =
-          request.headers.get("x-forwarded-proto") === "https" ||
-          new URL(request.url).protocol === "https:";
-        const token = createSessionToken(user);
-
-        return Response.json(
-          { user },
-          {
-            status: 200,
-            headers: {
-              "Set-Cookie": buildSessionCookieHeader(token, { secure: isHttps }),
-              "Cache-Control": "no-store",
-            },
-          },
-        );
       },
     },
   },

@@ -36,6 +36,13 @@
       "when": 1797650000000,
       "tag": "0004_password_reset_tokens",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797700000000,
+      "tag": "0005_return_inspection_and_cod_tracking",
+      "breakpoints": true
     }
   ]
 }

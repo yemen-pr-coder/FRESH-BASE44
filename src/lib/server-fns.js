@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 import {
   requireAdminPanel,
+  requireAnyPermission,
   requirePermission,
   requireUser,
 } from "@/lib/auth-middleware";
@@ -233,6 +234,15 @@ async function placePostgresOrder(data, currentSessionUser = null) {
 export const placeOrder = createServerFn({ method: "POST" })
   .validator(OrderInput)
   .handler(async ({ data, context }) => {
+    const ip = context?.request ? extractClientIp(context.request) : "unknown";
+    const rate = await consumeAuthRateLimit("order_place", ip, 30, 60_000);
+    if (!rate.allowed) {
+      throw Object.assign(
+        new Error(`تم تجاوز الحد المسموح لتقديم الطلبات. أعد المحاولة بعد ${rate.retryAfterSec} ثانية.`),
+        { status: 429, code: "RATE_LIMITED" },
+      );
+    }
+
     const requestedPayment = data.paymentMethodId || "cash";
     if (requestedPayment !== "cash" && !getPaymentGatewayStatus().enabled) {
       throw Object.assign(
@@ -920,10 +930,223 @@ export const adminUpdateOrderStatus = createServerFn({ method: "POST" })
     }
 
     const now = new Date().toISOString();
-    const timeline = (order.timeline || []).map((t) =>
-      t.status === data.status ? { ...t, done: true, at: now } : t,
-    );
-    return entities.Order.update(data.id, { status: data.status, timeline, stockDeducted });
+    const prevTimeline = Array.isArray(order.timeline) ? order.timeline : [];
+    const hasStep = prevTimeline.some((t) => t.status === data.status);
+    const timeline = hasStep
+      ? prevTimeline.map((t) => (t.status === data.status ? { ...t, done: true, at: now } : t))
+      : buildFallbackTimeline(data.status, order.created_date || now).map((t) =>
+          t.status === data.status ? { ...t, done: true, at: now } : t,
+        );
+    const returnInspectionStatus =
+      data.status === "returned"
+        ? "inspection_pending"
+        : order.returnInspectionStatus ?? null;
+    return entities.Order.update(data.id, {
+      status: data.status,
+      timeline,
+      stockDeducted,
+      returnInspectionStatus,
+    });
+  });
+
+const ReturnInspectionInput = z.object({
+  id: z.string().min(1).max(128),
+  decision: z.enum(["restock_approved", "damaged"]),
+  note: z.string().max(400).optional(),
+});
+
+export const adminInspectReturnedOrder = createServerFn({ method: "POST" })
+  .middleware([requirePermission(PERMISSIONS.INVENTORY_MANAGE)])
+  .validator(ReturnInspectionInput)
+  .handler(async ({ data, context }) => {
+    if (hasPostgresDatabase()) {
+      const { pgAdminInspectReturnedOrder } = await import("@/lib/server/pgStore.server.ts");
+      return pgAdminInspectReturnedOrder(
+        data.id,
+        { decision: data.decision, note: data.note },
+        context.user?.id,
+      );
+    }
+
+    const entities = getStoreEntities();
+    let order;
+    try {
+      order = await entities.Order.get(data.id);
+    } catch {
+      order = null;
+    }
+    if (!order) throw Object.assign(new Error("الطلب غير موجود"), { status: 404 });
+    if (order.status !== "returned") {
+      throw Object.assign(new Error("لا يمكن فحص مرتجع لطلب غير مرتجع"), { status: 400 });
+    }
+    if (
+      order.returnInspectionStatus === "restock_approved" ||
+      order.returnInspectionStatus === "damaged"
+    ) {
+      throw Object.assign(
+        new Error("تم البت في فحص هذا المرتجع مسبقاً ولا يمكن تكرار الإجراء"),
+        { status: 400, code: "RETURN_ALREADY_INSPECTED" },
+      );
+    }
+
+    let stockDeducted = order.stockDeducted === true;
+    const items = Array.isArray(order.items) ? order.items : [];
+    const inspectedAt = new Date().toISOString();
+    const cleanNote = data.note ? String(data.note).trim().slice(0, 400) : "";
+
+    if (data.decision === "restock_approved") {
+      if (!canRestoreStock(order)) {
+        throw Object.assign(new Error("تمت استعادة مخزون هذا الطلب مسبقاً"), {
+          status: 400,
+          code: "STOCK_ALREADY_RESTORED",
+        });
+      }
+      for (const item of items) {
+        if (!item?.productId || !Number.isFinite(item.quantity) || item.quantity <= 0) continue;
+        let stockBefore = null;
+        try {
+          const p = await entities.Product.get(item.productId);
+          stockBefore = Number.isFinite(p?.stock) ? p.stock : null;
+        } catch {
+          /* product may have been deleted */
+        }
+        await entities.Product.updateMany(
+          { id: item.productId },
+          { $inc: { stock: item.quantity } },
+        );
+        const stockAfter = stockBefore == null ? null : stockBefore + item.quantity;
+        await entities.StockMovement.create(
+          buildMovement({
+            productId: item.productId,
+            orderId: order.id,
+            type: MOVEMENT_TYPES.ORDER_RESTORE,
+            quantityChange: item.quantity,
+            stockBefore,
+            stockAfter,
+            reason: `اعتماد فحص المرتجع وإعادته للمخزون القابل للبيع (${order.code || order.id})`,
+            actor: context.user?.id || "warehouse",
+          }),
+        );
+      }
+      stockDeducted = false;
+    }
+
+    const updated = await entities.Order.update(data.id, {
+      stockDeducted,
+      returnInspectionStatus: data.decision,
+      returnInspectedBy: context.user?.id || "warehouse",
+      returnInspectedAt: inspectedAt,
+      returnInspectionNotes: cleanNote,
+    });
+
+    await entities.AuditLog.create({
+      userId: context.user?.id || "warehouse",
+      action:
+        data.decision === "restock_approved"
+          ? "RETURN_RESTOCK_APPROVED"
+          : "RETURN_DAMAGED_DISCARDED",
+      entity: "orders",
+      entityId: order.id,
+      oldValues: {
+        returnInspectionStatus: order.returnInspectionStatus ?? "inspection_pending",
+        stockDeducted: order.stockDeducted,
+      },
+      newValues: {
+        returnInspectionStatus: data.decision,
+        stockDeducted,
+        inspectedBy: context.user?.id || "warehouse",
+        inspectedAt,
+        note: cleanNote || null,
+      },
+      createdAt: inspectedAt,
+    });
+
+    return updated;
+  });
+
+const CodCollectionInput = z.object({
+  id: z.string().min(1).max(128),
+  collectedAmountHalalas: z.number().int().nonnegative().max(50_000_000).optional(),
+  note: z.string().max(200).optional(),
+});
+
+export const adminRecordCodCollection = createServerFn({ method: "POST" })
+  .middleware([
+    requireAnyPermission([
+      PERMISSIONS.ORDERS_MANAGE,
+      PERMISSIONS.FINANCE_VIEW,
+      PERMISSIONS.DELIVERY_MANAGE,
+    ]),
+  ])
+  .validator(CodCollectionInput)
+  .handler(async ({ data, context }) => {
+    if (hasPostgresDatabase()) {
+      const { pgAdminRecordCodCollection } = await import("@/lib/server/pgStore.server.ts");
+      return pgAdminRecordCodCollection(
+        data.id,
+        { collectedAmountHalalas: data.collectedAmountHalalas, note: data.note },
+        context.user?.id,
+      );
+    }
+
+    const entities = getStoreEntities();
+    let order;
+    try {
+      order = await entities.Order.get(data.id);
+    } catch {
+      order = null;
+    }
+    if (!order) throw Object.assign(new Error("الطلب غير موجود"), { status: 404 });
+    if ((order.paymentMethodId || "cash") !== "cash") {
+      throw Object.assign(new Error("هذا الطلب لا يستخدم الدفع عند الاستلام"), { status: 400 });
+    }
+    if (order.status === "cancelled" || order.status === "returned") {
+      throw Object.assign(new Error("لا يمكن توثيق تحصيل طلب ملغي أو مرتجع"), { status: 400 });
+    }
+
+    const orderTotal = Number(order.totalHalalas ?? order.totalAmount ?? 0);
+    if (
+      data.collectedAmountHalalas !== undefined &&
+      Number(data.collectedAmountHalalas) !== orderTotal
+    ) {
+      throw Object.assign(new Error("المبلغ المحصّل لا يطابق إجمالي الطلب"), { status: 400 });
+    }
+
+    if (order.paymentStatus === "paid") {
+      return order;
+    }
+
+    const collectedAt = new Date().toISOString();
+    const collectedBy = context.user?.id || "admin";
+    const paymentRef = `COD-${order.code || order.id}`;
+    const updated = await entities.Order.update(data.id, {
+      paymentStatus: "paid",
+      paymentProvider: "cod",
+      paymentRef,
+      codCollectedBy: collectedBy,
+      codCollectedAt: collectedAt,
+      codCollectedAmountHalalas: orderTotal,
+    });
+
+    await entities.AuditLog.create({
+      userId: collectedBy,
+      action: "COD_PAYMENT_COLLECTED",
+      entity: "orders",
+      entityId: order.id,
+      oldValues: { paymentStatus: order.paymentStatus || "pending" },
+      newValues: {
+        paymentStatus: "paid",
+        paymentProvider: "cod",
+        paymentRef,
+        collectedAmountHalalas: orderTotal,
+        collectedBy,
+        collectedAt,
+        note: data.note ? String(data.note).trim() : null,
+      },
+      createdAt: collectedAt,
+    });
+
+    return updated;
   });
 
 export const adminListStockMovements = createServerFn({ method: "GET" })
@@ -1261,14 +1484,22 @@ export const adminGetHealthStatus = createServerFn({ method: "GET" })
               status: "healthy",
               configured: true,
               schemaReady: true,
+              rateLimitsReady: readiness.rateLimitsReady,
+              orderLifecycleMigrationReady: readiness.orderLifecycleMigrationReady,
+              rateLimiterMode: readiness.rateLimitsReady ? "distributed_postgres" : "memory_fallback",
               mode: "postgresql",
               latencyMs: dbHealth.latencyMs,
-              message: "متصل بقاعدة بيانات PostgreSQL بنجاح والجداول مهيأة (SELECT 1).",
+              message: readiness.orderLifecycleMigrationReady
+                ? "متصل بقاعدة بيانات PostgreSQL بنجاح والجداول والترحيلات محدثة (SELECT 1)."
+                : "متصل بقاعدة بيانات PostgreSQL بنجاح، لكن الترحيل 0005 (فحص المرتجعات وتوثيق التحصيل) لم يُطبّق بعد.",
             }
           : {
               status: "degraded",
               configured: true,
               schemaReady: false,
+              rateLimitsReady: readiness.rateLimitsReady,
+              orderLifecycleMigrationReady: readiness.orderLifecycleMigrationReady,
+              rateLimiterMode: readiness.rateLimitsReady ? "distributed_postgres" : "memory_fallback",
               mode: "postgresql-unmigrated",
               latencyMs: dbHealth.latencyMs,
               message: "متصل بقاعدة البيانات، لكن الجداول غير مهيأة بعد — شغّل npm run db:migrate && npm run seed.",
@@ -1278,6 +1509,9 @@ export const adminGetHealthStatus = createServerFn({ method: "GET" })
           status: "unhealthy",
           configured: true,
           mode: "postgresql",
+          rateLimitsReady: false,
+          orderLifecycleMigrationReady: false,
+          rateLimiterMode: "memory_fallback",
           latencyMs: Date.now() - startedAt,
           error: sanitizeDbErrorMessage(err),
           message: "فشل الاتصال بقاعدة بيانات PostgreSQL.",
@@ -1288,6 +1522,9 @@ export const adminGetHealthStatus = createServerFn({ method: "GET" })
         status: "degraded",
         configured: false,
         mode: "memory-fallback",
+        rateLimitsReady: false,
+        orderLifecycleMigrationReady: false,
+        rateLimiterMode: "memory_fallback",
         message: "DATABASE_URL غير معيّن — يعمل المتجر مؤقتاً على مخزن الذاكرة.",
       };
     }
@@ -1704,4 +1941,76 @@ export const adminSeedDemoOrders = createServerFn({ method: "POST" })
       paymentStatus: "pending",
     });
     return { createdCount: 1, skippedCount: 0 };
+  });
+
+const ContactMessageInput = z.object({
+  name: z.string().trim().min(2, "الاسم الكامل مطلوب").max(120),
+  phone: z
+    .string()
+    .trim()
+    .max(32)
+    .optional()
+    .transform((v) => (v ? normalizeSaudiPhone(v) : ""))
+    .refine((v) => !v || /^05\d{8}$/.test(v), "رقم الجوال السعودي غير صالح"),
+  email: z
+    .string()
+    .trim()
+    .max(160)
+    .optional()
+    .refine((v) => !v || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v), "البريد الإلكتروني غير صالح"),
+  message: z.string().trim().min(5, "نص الرسالة قصير جداً").max(1000),
+});
+
+export const submitContactMessage = createServerFn({ method: "POST" })
+  .validator(ContactMessageInput)
+  .handler(async ({ data, context }) => {
+    const ip = context?.request ? extractClientIp(context.request) : "unknown";
+    const rate = await consumeAuthRateLimit("contact_message", ip, 10, 60_000);
+    if (!rate.allowed) {
+      throw Object.assign(
+        new Error(`تم تجاوز الحد المسموح للإرسال. أعد المحاولة بعد ${rate.retryAfterSec} ثانية.`),
+        { status: 429, code: "RATE_LIMITED" },
+      );
+    }
+
+    let userId = null;
+    try {
+      const u = await context.getStore().auth.me();
+      userId = u?.id || null;
+    } catch {
+      userId = null;
+    }
+
+    const referenceId = `MSG-${Date.now().toString(36).toUpperCase()}`;
+    const payload = {
+      name: data.name,
+      hasPhone: Boolean(data.phone),
+      phoneSuffix: data.phone ? data.phone.slice(-4) : null,
+      email: data.email || null,
+      messageLength: data.message.length,
+      messagePreview: data.message.slice(0, 200),
+    };
+
+    if (hasPostgresDatabase()) {
+      const { getDb } = await import("@/lib/db/index.ts");
+      const { recordAuditLog } = await import("@/lib/server/pgStore.server.ts");
+      await recordAuditLog(getDb(), {
+        userId,
+        action: "CONTACT_MESSAGE_SUBMITTED",
+        entity: "contact_inquiries",
+        entityId: referenceId,
+        newValues: payload,
+      });
+    } else {
+      await getStoreEntities().AuditLog.create({
+        userId,
+        action: "CONTACT_MESSAGE_SUBMITTED",
+        entity: "contact_inquiries",
+        entityId: referenceId,
+        newValues: payload,
+        createdAt: new Date().toISOString(),
+      });
+    }
+
+    return { ok: true, referenceId };
   });

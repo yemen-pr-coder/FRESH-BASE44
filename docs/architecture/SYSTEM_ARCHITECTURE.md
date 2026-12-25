@@ -94,20 +94,20 @@ Direct inspection of `package.json`, `vite.config.js`, `wrangler.jsonc`, `src/st
 ├─────────────────────────────────────────────────────────────────────────┤
 │ Layer 5: Data Access & Persistence                                      │
 │   - PostgreSQL (31+ normalized tables, FK constraints, RLS, indexes)   │
-│   - Object Storage (S3/R2 pre-signed uploads + MIME/size validation)   │
-│   - Redis / Cache & Rate-Limit Store (evaluated for Phase 2/3 load)    │
+│   - Object Storage (Supabase Storage `products` & `backups` buckets + MIME/size validation) │
+│   - Rate-Limit & Cache Store (PostgreSQL `rate_limits` + SWR cache; optional Redis) │
 ├─────────────────────────────────────────────────────────────────────────┤
 │ Layer 6: Observability, Backups & Supervised AI Staff                  │
 │   - Structured JSON logs (no PII/secrets), immutable AuditLog table    │
-│   - Daily pg_dump / PITR backups + restore verification drills         │
+│   - Daily Supabase Storage JSON snapshots (`/api/cron/backup`) + PITR  │
 │   - AI Employees: read-only tools -> AiSuggestion -> Human Approval    │
 └─────────────────────────────────────────────────────────────────────────┘
 ```
 
 ### Additional Infrastructure Decisions
-- **File & Image Storage:** S3-compatible object storage (Cloudflare R2 or AWS S3) via server-issued pre-signed upload URLs or validated server multipart endpoint. Rules: MIME allowlist (`image/jpeg`, `image/png`, `image/webp`), magic-byte inspection, max 5 MB, EXIF stripping, WebP resize (`<= 1200px`), randomized object key (never local disk or user-supplied URLs only).
-- **Redis / Caching & Rate Limiting:** Evaluate managed Redis (e.g. Upstash/Redis) in Phase 2 for sliding-window rate limiting (`login`, `otp`, `placeOrder`, `coupon`), distributed locks, and invalidatable catalog caches. Never cache personalized responses in shared/public caches.
-- **Background Jobs:** Use queue/cron workers for reservation expiry cleanup (releasing `reserved_qty` on abandoned checkouts), low-stock/expiry alerts, invoice PDF generation, and supervised AI Staff suggestion runs.
+- **File & Image Storage:** **Supabase Storage** (`SUPABASE_STORAGE_BUCKET=products` for product/storefront media and `SUPABASE_BACKUP_BUCKET=backups` for private JSON snapshots) via validated server-side multipart endpoint (`/api/admin/upload-image`). Rules: MIME allowlist (`image/jpeg`, `image/png`, `image/webp`), magic-byte inspection, max 5 MB, randomized object key (never local disk or untrusted third-party URLs).
+- **Rate Limiting & Caching:** PostgreSQL-backed sliding/fixed window `rate_limits` table shared across Vercel serverless workers (`session.server.ts`) + stale-while-revalidate storefront cache (`storeRepo.js`), with `Cache-Control: public, max-age=60, s-maxage=300` strictly limited to public non-personalized routes.
+- **Background Jobs:** Automated Vercel Cron (`/api/cron/backup` protected by `CRON_SECRET`) for daily database backup snapshots uploaded to private Supabase Storage `backups` bucket.
 
 ---
 

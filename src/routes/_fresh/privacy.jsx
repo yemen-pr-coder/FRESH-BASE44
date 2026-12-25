@@ -1,9 +1,14 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { LegalPageShell } from "@/components/fresh/LegalPageShell";
 import { PUBLIC_CACHE_HEADERS, buildBreadcrumbJsonLd, buildSeoHead } from "@/lib/seo";
+import { storeSettingsQueryOptions } from "@/lib/storefrontQueries";
+import { DEFAULT_STORE_SETTINGS } from "@/lib/adminValidation";
 
 export const Route = createFileRoute("/_fresh/privacy")({
   headers: () => PUBLIC_CACHE_HEADERS,
+  loader: async ({ context }) => ({
+    storeSettings: await context.queryClient.ensureQueryData(storeSettingsQueryOptions()),
+  }),
   head: () =>
     buildSeoHead({
       title: "سياسة الخصوصية وحماية البيانات — FRESH",
@@ -18,10 +23,13 @@ export const Route = createFileRoute("/_fresh/privacy")({
 });
 
 function PrivacyPage() {
+  const { storeSettings } = Route.useLoaderData();
+  const s = { ...DEFAULT_STORE_SETTINGS, ...(storeSettings || {}) };
+
   return (
     <LegalPageShell
       title="سياسة الخصوصية وحماية البيانات"
-      subtitle="نلتزم بحماية خصوصية بياناتك الشخصية وفق مبادئ نظام حماية البيانات الشخصية في المملكة العربية السعودية (PDPL)."
+      subtitle={`نلتزم في ${s.storeName} بحماية خصوصية بياناتك الشخصية وفق مبادئ نظام حماية البيانات الشخصية في المملكة العربية السعودية (PDPL).`}
     >
       <section className="space-y-2">
         <h2 className="text-lg font-bold text-foreground">1. البيانات التي نجمعها</h2>
@@ -47,7 +55,10 @@ function PrivacyPage() {
           لا نبيع بياناتك لأي طرف ثالث. قد تقتصر المشاركة على مناديب التوصيل أو مزود الدفع
           المرخص عند إتاحة الدفع الإلكتروني بالقدر اللازم لتنفيذ العملية. يحق لك طلب الاطلاع على
           بياناتك أو تصحيحها أو حذفها عبر مراسلتنا على{" "}
-          <span className="font-semibold" dir="ltr">care@fresh.sa</span>.
+          <a href={`mailto:${s.email}`} className="font-semibold text-primary underline underline-offset-4" dir="ltr">
+            {s.email}
+          </a>
+          .
         </p>
       </section>
     </LegalPageShell>

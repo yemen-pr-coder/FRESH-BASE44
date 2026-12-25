@@ -1,9 +1,14 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { LegalPageShell } from "@/components/fresh/LegalPageShell";
 import { PUBLIC_CACHE_HEADERS, buildBreadcrumbJsonLd, buildSeoHead } from "@/lib/seo";
+import { storeSettingsQueryOptions } from "@/lib/storefrontQueries";
+import { DEFAULT_STORE_SETTINGS } from "@/lib/adminValidation";
 
 export const Route = createFileRoute("/_fresh/about")({
   headers: () => PUBLIC_CACHE_HEADERS,
+  loader: async ({ context }) => ({
+    storeSettings: await context.queryClient.ensureQueryData(storeSettingsQueryOptions()),
+  }),
   head: () =>
     buildSeoHead({
       title: "عن متجر FRESH — فواكه وخضروات طازجة يومياً",
@@ -18,15 +23,18 @@ export const Route = createFileRoute("/_fresh/about")({
 });
 
 function AboutPage() {
+  const { storeSettings } = Route.useLoaderData();
+  const s = { ...DEFAULT_STORE_SETTINGS, ...(storeSettings || {}) };
+
   return (
     <LegalPageShell
-      title="عن متجر FRESH"
+      title={`عن متجر ${s.storeName}`}
       subtitle="جسر مباشر بين المزارع المختارة ومائدتك اليومية بجودة طازجة وسلسلة تبريد منضبطة."
     >
       <section className="space-y-2">
         <h2 className="text-lg font-bold text-foreground">رسالتنا</h2>
         <p>
-          نؤمن في FRESH بأن الحصول على فواكه وخضروات طازجة يجب أن يكون سهلاً وواضحاً دون
+          نؤمن في {s.storeName} بأن الحصول على فواكه وخضروات طازجة يجب أن يكون سهلاً وواضحاً دون
           مفاجآت في السعر أو الوزن. ننتقي المحاصيل يومياً عبر دفعات فحص جودة محكمة ونعتمد مبدأ
           الفرز الأولي قبل التعبئة لضمان نضارة كل طلب.
         </p>
@@ -44,9 +52,9 @@ function AboutPage() {
       <section className="space-y-2">
         <h2 className="text-lg font-bold text-foreground">الشفافية والتطوير المستمر</h2>
         <p>
-          يعمل المتجر حالياً في مرحلة التشغيل التجريبي المنظم داخل مدينة الرياض مع خيار الدفع
-          عند الاستلام، ويجري استكمال متطلبات التوثيق التجاري الرسمي لإتاحة الدفع الإلكتروني عبر
-          مدى وApple Pay والتوسع التدريجي لمدن المملكة.
+          نخدم عملاءنا حالياً في نطاق ({s.addressLine}) خلال ساعات العمل ({s.openingHours}) مع خيار
+          الدفع عند الاستلام، ويجري استكمال متطلبات التوثيق التجاري الرسمي (السجل التجاري والضريبي
+          والعنونة الوطنية) لإتاحة الدفع الإلكتروني عبر مدى وApple Pay والتوسع التدريجي لمدن المملكة.
         </p>
       </section>
     </LegalPageShell>

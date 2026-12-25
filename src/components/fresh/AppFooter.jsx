@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
-import { Mail, MessageCircle, ShieldCheck, Truck } from "lucide-react";
+import { Mail, MessageCircle, Phone, ShieldCheck, Truck } from "lucide-react";
+import { DEFAULT_STORE_SETTINGS } from "@/lib/adminValidation";
 import { BrandLogo } from "./BrandLogo";
 
 const STORE_LINKS = [
@@ -18,7 +19,13 @@ const LEGAL_LINKS = [
   { to: "/payment-policy", label: "سياسة الدفع" },
 ];
 
-export function AppFooter() {
+export function AppFooter({ storeSettings } = {}) {
+  const settings = { ...DEFAULT_STORE_SETTINGS, ...(storeSettings || {}) };
+  const supportEmail = settings.email || DEFAULT_STORE_SETTINGS.email;
+  const openingHours = settings.openingHours || DEFAULT_STORE_SETTINGS.openingHours;
+  const supportPhone = settings.phone || DEFAULT_STORE_SETTINGS.phone;
+  const storeName = settings.storeName || DEFAULT_STORE_SETTINGS.storeName;
+
   return (
     <footer className="mt-12 border-t border-border bg-brand text-brand-foreground pb-[calc(7rem+env(safe-area-inset-bottom))] pt-12 md:pb-12">
       <div className="mx-auto w-full max-w-wide px-4 md:px-6">
@@ -31,13 +38,13 @@ export function AppFooter() {
               <BrandLogo size={38} showWordmark tone="light" />
             </Link>
             <p className="text-sm leading-relaxed text-brand-foreground/80">
-              متجر سعودي متخصص في الفواكه والخضروات والتمور الطازجة المختارة يومياً من المزارع
+              متجر {storeName} متخصص في الفواكه والخضروات والتمور الطازجة المختارة يومياً من المزارع
               مع توصيل مبرد يحافظ على الجودة والنضارة.
             </p>
             <div className="flex flex-wrap items-center gap-3 pt-1 text-xs text-brand-foreground/80">
               <span className="inline-flex items-center gap-1.5">
                 <Truck size={14} className="text-accent" aria-hidden="true" />
-                توصيل مبرد داخل الرياض
+                {settings.addressLine || "توصيل مبرد داخل الرياض"}
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <ShieldCheck size={14} className="text-accent" aria-hidden="true" />
@@ -83,20 +90,26 @@ export function AppFooter() {
             <ul className="space-y-2 text-sm text-brand-foreground/80">
               <li>
                 <a
-                  href="mailto:care@fresh.sa"
+                  href={`mailto:${supportEmail}`}
                   className="inline-flex items-center gap-2 transition-colors hover:text-accent"
                 >
                   <Mail size={15} className="text-accent" aria-hidden="true" />
-                  <span dir="ltr">care@fresh.sa</span>
+                  <span dir="ltr">{supportEmail}</span>
                 </a>
               </li>
+              {supportPhone && (
+                <li className="inline-flex items-center gap-2">
+                  <Phone size={15} className="text-accent" aria-hidden="true" />
+                  <span dir="ltr" className="tabular-nums">{supportPhone}</span>
+                </li>
+              )}
               <li>
                 <Link
                   to="/contact"
                   className="inline-flex items-center gap-2 transition-colors hover:text-accent"
                 >
                   <MessageCircle size={15} className="text-accent" aria-hidden="true" />
-                  خدمة العملاء: يومياً 8 ص – 11 م
+                  خدمة العملاء: {openingHours}
                 </Link>
               </li>
             </ul>
@@ -118,7 +131,7 @@ export function AppFooter() {
         </div>
 
         <div className="mt-10 flex flex-col gap-3 border-t border-brand-foreground/15 pt-6 text-xs text-brand-foreground/70 sm:flex-row sm:items-center sm:justify-between">
-          <p>© {new Date().getUTCFullYear()} FRESH — جميع الحقوق محفوظة.</p>
+          <p>© {new Date().getUTCFullYear()} {storeName} — جميع الحقوق محفوظة.</p>
           <div className="flex flex-wrap items-center gap-4">
             <a href="/sitemap.xml" className="transition-colors hover:text-accent">
               خريطة الموقع

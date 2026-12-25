@@ -213,6 +213,15 @@ export const orders = pgTable(
     paymentStatus: varchar("payment_status", { length: 32 }).default("pending").notNull(),
     paymentProvider: varchar("payment_provider", { length: 32 }),
     paymentRef: varchar("payment_ref", { length: 160 }),
+    codCollectedBy: uuid("cod_collected_by").references(() => users.id, { onDelete: "set null" }),
+    codCollectedAt: timestamp("cod_collected_at", { withTimezone: true }),
+    codCollectedAmount: bigint("cod_collected_amount", { mode: "number" }),
+    returnInspectionStatus: varchar("return_inspection_status", { length: 32 }),
+    returnInspectedBy: uuid("return_inspected_by").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    returnInspectedAt: timestamp("return_inspected_at", { withTimezone: true }),
+    returnInspectionNotes: text("return_inspection_notes").default("").notNull(),
     notes: text("notes").default("").notNull(),
     finalWeightKg: numeric("final_weight_kg", { precision: 10, scale: 3 }),
     substitutionApproved: boolean("substitution_approved").default(false).notNull(),
@@ -226,11 +235,16 @@ export const orders = pgTable(
     index("idx_orders_customer_created").on(table.customerId, table.createdAt),
     index("idx_orders_status").on(table.status),
     index("idx_orders_code").on(table.code),
+    index("idx_orders_return_inspection").on(table.returnInspectionStatus),
     check("chk_orders_subtotal_nonneg", sql`${table.subtotalHalalas} >= 0`),
     check("chk_orders_discount_nonneg", sql`${table.discountAmount} >= 0`),
     check("chk_orders_total_nonneg", sql`${table.totalAmount} >= 0`),
     check("chk_orders_tax_nonneg", sql`${table.taxAmount} >= 0`),
     check("chk_orders_delivery_nonneg", sql`${table.deliveryFee} >= 0`),
+    check(
+      "chk_orders_cod_collected_nonneg",
+      sql`${table.codCollectedAmount} IS NULL OR ${table.codCollectedAmount} >= 0`,
+    ),
   ],
 );
 

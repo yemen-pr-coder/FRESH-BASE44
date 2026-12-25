@@ -66,19 +66,27 @@ export const StatCard = memo(function StatCard({ label, value, hint, tone = "def
 
 const STATUS_LABELS = {
   placed: "تم الطلب",
+  needs_review: "يحتاج مراجعة",
   confirmed: "مؤكد",
   preparing: "قيد التجهيز",
+  ready_for_delivery: "جاهز للتوصيل",
   out_for_delivery: "خرج للتوصيل",
   delivered: "تم التوصيل",
+  failed_delivery: "تعذر التوصيل",
+  returned: "مرتجع",
   cancelled: "ملغي",
 };
 
 const STATUS_TONES = {
   placed: "bg-muted text-foreground",
+  needs_review: "bg-warning-soft text-warning",
   confirmed: "bg-info-soft text-info",
   preparing: "bg-warning-soft text-warning",
+  ready_for_delivery: "bg-info-soft text-info",
   out_for_delivery: "bg-action/10 text-action",
   delivered: "bg-success-soft text-success",
+  failed_delivery: "bg-destructive-soft text-destructive",
+  returned: "bg-destructive-soft text-destructive",
   cancelled: "bg-destructive-soft text-destructive",
 };
 
@@ -86,6 +94,32 @@ export const StatusBadge = memo(function StatusBadge({ status }) {
   return (
     <span className={cn("inline-block rounded-full px-2.5 py-1 text-xs font-semibold", STATUS_TONES[status] || "bg-muted")}>
       {STATUS_LABELS[status] || status}
+    </span>
+  );
+});
+
+export const RETURN_INSPECTION_BADGE_LABELS = {
+  inspection_pending: "بانتظار فحص الجودة",
+  restock_approved: "أُعيد للمخزون",
+  damaged: "تالف / مستبعد",
+};
+
+const RETURN_INSPECTION_TONES = {
+  inspection_pending: "bg-warning-soft text-warning",
+  restock_approved: "bg-success-soft text-success",
+  damaged: "bg-destructive-soft text-destructive",
+};
+
+export const ReturnInspectionBadge = memo(function ReturnInspectionBadge({ inspectionStatus }) {
+  if (!inspectionStatus) return null;
+  return (
+    <span
+      className={cn(
+        "inline-block rounded-full px-2.5 py-1 text-xs font-semibold",
+        RETURN_INSPECTION_TONES[inspectionStatus] || "bg-muted text-foreground",
+      )}
+    >
+      {RETURN_INSPECTION_BADGE_LABELS[inspectionStatus] || inspectionStatus}
     </span>
   );
 });

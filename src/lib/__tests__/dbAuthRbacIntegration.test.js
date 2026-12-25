@@ -176,7 +176,11 @@ describe("Database, Supabase Pooler, Migrations (15 Tables + RLS), Seed, /api/au
     const m2Sql = readFileSync(path.resolve("drizzle/0002_production_backend_completion.sql"), "utf8");
     const m3Sql = readFileSync(path.resolve("drizzle/0003_rate_limits_table.sql"), "utf8");
     const m4Sql = readFileSync(path.resolve("drizzle/0004_password_reset_tokens.sql"), "utf8");
-    const combinedSql = `${initSql}\n${rlsSql}\n${m2Sql}\n${m3Sql}\n${m4Sql}`;
+    const m5Sql = readFileSync(
+      path.resolve("drizzle/0005_return_inspection_and_cod_tracking.sql"),
+      "utf8",
+    );
+    const combinedSql = `${initSql}\n${rlsSql}\n${m2Sql}\n${m3Sql}\n${m4Sql}\n${m5Sql}`;
     const journal = JSON.parse(readFileSync(path.resolve("drizzle/meta/_journal.json"), "utf8"));
 
     for (const table of EXPECTED_TABLES) {
@@ -191,6 +195,8 @@ describe("Database, Supabase Pooler, Migrations (15 Tables + RLS), Seed, /api/au
     expect(m3Sql).toContain("FROM authenticated");
     expect(m4Sql).toContain("FROM anon");
     expect(m4Sql).toContain("FROM authenticated");
+    expect(m5Sql).toContain("FROM anon");
+    expect(m5Sql).toContain("FROM authenticated");
     expect(initSql).toContain("ADD CONSTRAINT");
     expect(initSql).toContain("CREATE INDEX");
     expect(journal.entries.map((e) => e.tag)).toEqual([
@@ -199,6 +205,7 @@ describe("Database, Supabase Pooler, Migrations (15 Tables + RLS), Seed, /api/au
       "0002_production_backend_completion",
       "0003_rate_limits_table",
       "0004_password_reset_tokens",
+      "0005_return_inspection_and_cod_tracking",
     ]);
   });
 

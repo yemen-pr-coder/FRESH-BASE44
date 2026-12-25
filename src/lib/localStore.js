@@ -258,6 +258,8 @@ export async function recordLocalPaymentWebhookEvent({
   orderId,
   paymentStatus,
   paymentRef,
+  expectedAmountHalalas = null,
+  currency = null,
   sanitizedPayload = {},
 }) {
   const cleanProvider = String(provider || "").trim().slice(0, 32);
@@ -284,16 +286,37 @@ export async function recordLocalPaymentWebhookEvent({
   let orderUpdated = false;
   const cleanOrderRef = String(orderId || "").trim();
   if (cleanOrderRef && paymentStatus) {
-    let targetId = null;
+    let targetOrder = null;
     try {
-      const byId = await localEntities.Order.get(cleanOrderRef);
-      targetId = byId?.id || null;
+      targetOrder = await localEntities.Order.get(cleanOrderRef);
     } catch {
       const byCode = await localEntities.Order.filter({ code: cleanOrderRef }, { limit: 1 });
-      targetId = byCode.items?.[0]?.id || null;
+      targetOrder = byCode.items?.[0] || null;
     }
-    if (targetId) {
-      await localEntities.Order.update(targetId, {
+    if (targetOrder?.id) {
+      const normalizedCurrency = currency ? String(currency).trim().toUpperCase() : "SAR";
+      const currencyMismatch = normalizedCurrency !== "SAR";
+      const orderTotal = Number(targetOrder.totalHalalas ?? targetOrder.totalAmount ?? -1);
+      const amountMismatch =
+        expectedAmountHalalas !== null &&
+        expectedAmountHalalas !== undefined &&
+        (!Number.isFinite(Number(expectedAmountHalalas)) ||
+          Math.round(Number(expectedAmountHalalas)) !== orderTotal);
+
+      if (currencyMismatch || amountMismatch) {
+        return { duplicate: false, orderUpdated: false, mismatch: true };
+      }
+
+      const prevNormalized = String(targetOrder.paymentStatus || "").toLowerCase();
+      const nextNormalized = String(paymentStatus || "").toLowerCase();
+      const isAlreadySettled = prevNormalized === "paid" || prevNormalized === "captured";
+      const isRefundEvent = nextNormalized === "refunded" || nextNormalized === "void";
+
+      if (isAlreadySettled && !isRefundEvent) {
+        return { duplicate: false, orderUpdated: false };
+      }
+
+      await localEntities.Order.update(targetOrder.id, {
         paymentStatus: String(paymentStatus).slice(0, 32),
         paymentGateway: cleanProvider,
         paymentRef: String(paymentRef || "").slice(0, 160),

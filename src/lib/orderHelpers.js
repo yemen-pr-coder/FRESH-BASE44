@@ -1,5 +1,3 @@
-import { ORDER_STATUSES } from "@/lib/adminValidation";
-
 const ARABIC_DIGITS_MAP = {
   "٠": "0",
   "١": "1",
@@ -15,12 +13,27 @@ const ARABIC_DIGITS_MAP = {
 
 const STATUS_LABELS = {
   placed: "تم الطلب",
+  needs_review: "يحتاج مراجعة",
   confirmed: "تأكيد الطلب",
   preparing: "قيد التجهيز",
+  ready_for_delivery: "جاهز للتوصيل",
   out_for_delivery: "خرج للتوصيل",
   delivered: "تم التوصيل",
+  failed_delivery: "تعذر التوصيل",
+  returned: "مرتجع",
   cancelled: "ملغي",
 };
+
+const CORE_TIMELINE_STATUSES = [
+  "placed",
+  "confirmed",
+  "preparing",
+  "ready_for_delivery",
+  "out_for_delivery",
+  "delivered",
+];
+
+const EXCEPTION_STATUSES = new Set(["needs_review", "failed_delivery", "returned", "cancelled"]);
 
 export function normalizeSaudiPhone(raw) {
   let digits = String(raw || "")
@@ -37,11 +50,27 @@ export function normalizeSaudiPhone(raw) {
 }
 
 export function buildFallbackTimeline(status, createdAtIso) {
-  const idx = ORDER_STATUSES.indexOf(status);
-  return ORDER_STATUSES.filter((s) => s !== "cancelled" || status === "cancelled").map((s, i) => ({
+  if (EXCEPTION_STATUSES.has(status)) {
+    return [
+      {
+        status: "placed",
+        label: STATUS_LABELS.placed,
+        done: true,
+        at: createdAtIso || null,
+      },
+      {
+        status,
+        label: STATUS_LABELS[status] || status,
+        done: true,
+        at: null,
+      },
+    ];
+  }
+  const idx = CORE_TIMELINE_STATUSES.indexOf(status);
+  return CORE_TIMELINE_STATUSES.map((s, i) => ({
     status: s,
     label: STATUS_LABELS[s] || s,
-    done: status === "cancelled" ? s === "cancelled" || s === "placed" : idx >= i,
+    done: idx >= i,
     at: s === "placed" ? createdAtIso || null : null,
   }));
 }
@@ -66,6 +95,9 @@ export function toCustomerOrderView(order) {
     city: order.city || "الرياض",
     paymentMethodId: order.paymentMethodId || "cash",
     paymentStatus: order.paymentStatus || "pending",
+    codCollectedBy: order.codCollectedBy || null,
+    codCollectedAt: order.codCollectedAt || null,
+    returnInspectionStatus: order.returnInspectionStatus || null,
     notes: order.notes || "",
     finalWeightKg: order.finalWeightKg ?? null,
     substitutionApproved: Boolean(order.substitutionApproved),

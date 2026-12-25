@@ -32,12 +32,32 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-
 
 const STATUS_LABELS: Record<string, string> = {
   placed: "تم الطلب",
+  needs_review: "يحتاج مراجعة",
   confirmed: "تأكيد الطلب",
   preparing: "قيد التجهيز",
+  ready_for_delivery: "جاهز للتوصيل",
   out_for_delivery: "خرج للتوصيل",
   delivered: "تم التوصيل",
+  failed_delivery: "تعذر التوصيل",
+  returned: "مرتجع",
   cancelled: "ملغي",
 };
+
+const CORE_TIMELINE_STATUSES = [
+  "placed",
+  "confirmed",
+  "preparing",
+  "ready_for_delivery",
+  "out_for_delivery",
+  "delivered",
+];
+
+const EXCEPTION_ORDER_STATUSES = new Set([
+  "needs_review",
+  "failed_delivery",
+  "returned",
+  "cancelled",
+]);
 
 function toUuidOrNull(value: unknown): string | null {
   const s = String(value || "").trim();
@@ -176,18 +196,45 @@ function buildOrderTimeline(
   for (const h of historyRows) {
     historyAt.set(h.status, new Date(h.changedAt).toISOString());
   }
-  const currentIdx = ORDER_STATUSES.indexOf(currentStatus);
 
-  return (ORDER_STATUSES as string[])
-    .filter((s: string) => s !== "cancelled" || currentStatus === "cancelled")
-    .map((status: string, idx: number) => ({
-      status,
-      label: STATUS_LABELS[status] || status,
-      done:
-        historyAt.has(status) ||
-        (currentStatus !== "cancelled" && currentIdx >= idx),
-      at: historyAt.get(status) || null,
-    }));
+  if (EXCEPTION_ORDER_STATUSES.has(currentStatus)) {
+    const seen = new Set<string>();
+    const entries: Array<{ status: string; label: string; done: boolean; at: string | null }> =
+      historyRows.map((h) => {
+        seen.add(h.status);
+        return {
+          status: h.status,
+          label: STATUS_LABELS[h.status] || h.status,
+          done: true,
+          at: new Date(h.changedAt).toISOString(),
+        };
+      });
+    if (!seen.has("placed")) {
+      entries.unshift({
+        status: "placed",
+        label: STATUS_LABELS.placed,
+        done: true,
+        at: historyAt.get("placed") || null,
+      });
+    }
+    if (!seen.has(currentStatus)) {
+      entries.push({
+        status: currentStatus,
+        label: STATUS_LABELS[currentStatus] || currentStatus,
+        done: true,
+        at: historyAt.get(currentStatus) || null,
+      });
+    }
+    return entries;
+  }
+
+  const currentIdx = CORE_TIMELINE_STATUSES.indexOf(currentStatus);
+  return CORE_TIMELINE_STATUSES.map((status: string, idx: number) => ({
+    status,
+    label: STATUS_LABELS[status] || status,
+    done: historyAt.has(status) || currentIdx >= idx,
+    at: historyAt.get(status) || null,
+  }));
 }
 
 function mapOrderRow(
@@ -219,6 +266,13 @@ function mapOrderRow(
     paymentStatus: order.paymentStatus || "pending",
     paymentProvider: order.paymentProvider || null,
     paymentRef: order.paymentRef || null,
+    codCollectedBy: order.codCollectedBy || null,
+    codCollectedAt: order.codCollectedAt ? new Date(order.codCollectedAt).toISOString() : null,
+    codCollectedAmountHalalas: order.codCollectedAmount ?? null,
+    returnInspectionStatus: order.returnInspectionStatus || null,
+    returnInspectedBy: order.returnInspectedBy || null,
+    returnInspectedAt: order.returnInspectedAt ? new Date(order.returnInspectedAt).toISOString() : null,
+    returnInspectionNotes: order.returnInspectionNotes || "",
     notes: order.notes || "",
     stockDeducted: order.stockDeducted,
     idempotencyKey: order.idempotencyKey,
@@ -267,11 +321,15 @@ let cachedSchemaState: {
   checkedAt: number;
   coreReady: boolean;
   promotionsReady: boolean;
+  rateLimitsReady: boolean;
+  orderLifecycleMigrationReady: boolean;
   unreachable: boolean;
 } | null = null;
 let inFlightSchemaCheck: Promise<{
   coreReady: boolean;
   promotionsReady: boolean;
+  rateLimitsReady: boolean;
+  orderLifecycleMigrationReady: boolean;
   unreachable: boolean;
 }> | null = null;
 let loggedUninitializedOnce = false;
@@ -344,6 +402,8 @@ export async function executeReadWithTimeoutRecovery<T>(
 export async function getPostgresSchemaReadiness(): Promise<{
   coreReady: boolean;
   promotionsReady: boolean;
+  rateLimitsReady: boolean;
+  orderLifecycleMigrationReady: boolean;
   unreachable: boolean;
 }> {
   const now = Date.now();
@@ -368,7 +428,15 @@ export async function getPostgresSchemaReadiness(): Promise<{
                 to_regclass('public.categories') IS NOT NULL AS has_categories,
                 to_regclass('public.products') IS NOT NULL AS has_products,
                 to_regclass('public.store_settings') IS NOT NULL AS has_store_settings,
-                to_regclass('public.promotions') IS NOT NULL AS has_promotions
+                to_regclass('public.promotions') IS NOT NULL AS has_promotions,
+                to_regclass('public.rate_limits') IS NOT NULL AS has_rate_limits,
+                EXISTS (
+                  SELECT 1
+                  FROM information_schema.columns
+                  WHERE table_schema = 'public'
+                    AND table_name = 'orders'
+                    AND column_name = 'return_inspection_status'
+                ) AS has_return_inspection
             `),
           { maxAttempts: 2, baseDelayMs: 120 },
         ),
@@ -383,11 +451,15 @@ export async function getPostgresSchemaReadiness(): Promise<{
         row?.has_categories && row?.has_products && row?.has_store_settings,
       );
       const promotionsReady = Boolean(row?.has_promotions);
+      const rateLimitsReady = Boolean(row?.has_rate_limits);
+      const orderLifecycleMigrationReady = Boolean(row?.has_return_inspection);
 
       cachedSchemaState = {
         checkedAt: Date.now(),
         coreReady,
         promotionsReady,
+        rateLimitsReady,
+        orderLifecycleMigrationReady,
         unreachable: false,
       };
 
@@ -404,6 +476,8 @@ export async function getPostgresSchemaReadiness(): Promise<{
         checkedAt: Date.now(),
         coreReady: false,
         promotionsReady: false,
+        rateLimitsReady: false,
+        orderLifecycleMigrationReady: false,
         unreachable: true,
       };
       if (!loggedUninitializedOnce) {
@@ -1423,11 +1497,16 @@ export async function pgAdminUpdateOrderStatus(
       stockDeducted = false;
     }
 
+    // Perishable fresh produce MUST NOT auto-restock on return; require warehouse inspection first.
+    const nextReturnInspectionStatus =
+      nextStatus === "returned" ? "inspection_pending" : order.returnInspectionStatus ?? null;
+
     const [updatedOrder] = await tx
       .update(orders)
       .set({
         status: nextStatus,
         stockDeducted,
+        returnInspectionStatus: nextReturnInspectionStatus,
         updatedAt: new Date(),
       })
       .where(eq(orders.id, order.id))
@@ -1444,8 +1523,16 @@ export async function pgAdminUpdateOrderStatus(
       action: "ORDER_STATUS_UPDATED",
       entity: "orders",
       entityId: order.id,
-      oldValues: { status: order.status, stockDeducted: order.stockDeducted },
-      newValues: { status: nextStatus, stockDeducted },
+      oldValues: {
+        status: order.status,
+        stockDeducted: order.stockDeducted,
+        returnInspectionStatus: order.returnInspectionStatus ?? null,
+      },
+      newValues: {
+        status: nextStatus,
+        stockDeducted,
+        returnInspectionStatus: nextReturnInspectionStatus,
+      },
     });
 
     const hist = await tx
@@ -1453,6 +1540,244 @@ export async function pgAdminUpdateOrderStatus(
       .from(orderStatusHistory)
       .where(eq(orderStatusHistory.orderId, order.id))
       .orderBy(asc(orderStatusHistory.changedAt));
+
+    return mapOrderRow(updatedOrder, items, hist);
+  });
+}
+
+export async function pgAdminInspectReturnedOrder(
+  id: string,
+  options: { decision: "restock_approved" | "damaged"; note?: string },
+  actorId?: unknown,
+) {
+  if (!UUID_RE.test(id)) throw Object.assign(new Error("معرّف الطلب غير صالح"), { status: 400 });
+  const decision = options.decision;
+  if (decision !== "restock_approved" && decision !== "damaged") {
+    throw Object.assign(new Error("قرار فحص المرتجع غير صالح"), { status: 400 });
+  }
+  const cleanNote = options.note ? String(options.note).trim().slice(0, 400) : "";
+  const db = getDb();
+
+  return db.transaction(async (tx) => {
+    const [order] = await tx
+      .select()
+      .from(orders)
+      .where(eq(orders.id, id))
+      .for("update")
+      .limit(1);
+
+    if (!order) throw Object.assign(new Error("الطلب غير موجود"), { status: 404 });
+    if (order.status !== "returned") {
+      throw Object.assign(new Error("لا يمكن فحص مرتجع لطلب غير مرتجع"), { status: 400 });
+    }
+    if (
+      order.returnInspectionStatus === "restock_approved" ||
+      order.returnInspectionStatus === "damaged"
+    ) {
+      throw Object.assign(
+        new Error("تم البت في فحص هذا المرتجع مسبقاً ولا يمكن تكرار الإجراء"),
+        { status: 400, code: "RETURN_ALREADY_INSPECTED" },
+      );
+    }
+
+    const items = await tx.select().from(orderItems).where(eq(orderItems.orderId, order.id));
+    let stockDeducted = order.stockDeducted;
+    const inspectedAt = new Date();
+
+    if (decision === "restock_approved") {
+      if (!order.stockDeducted) {
+        throw Object.assign(
+          new Error("تمت استعادة مخزون هذا الطلب مسبقاً"),
+          { status: 400, code: "STOCK_ALREADY_RESTORED" },
+        );
+      }
+      for (const item of items) {
+        const qtyNum = Number(item.quantity);
+        if (!Number.isFinite(qtyNum) || qtyNum <= 0) continue;
+
+        const [lockedProduct] = await tx
+          .select()
+          .from(products)
+          .where(eq(products.id, item.productId))
+          .for("update")
+          .limit(1);
+
+        if (!lockedProduct) continue;
+
+        const prevActual = Number(lockedProduct.stockActual || 0);
+        const qtyStr = qtyNum.toFixed(3);
+        const [updatedProd] = await tx
+          .update(products)
+          .set({
+            stockActual: sql`${products.stockActual} + ${qtyStr}::numeric`,
+            updatedAt: inspectedAt,
+          })
+          .where(eq(products.id, item.productId))
+          .returning({ stockActual: products.stockActual });
+
+        await tx.insert(inventoryBatches).values({
+          productId: item.productId,
+          quantity: qtyStr,
+          expiryDate: lockedProduct.expiryDate || futureDateIso(7),
+          costPrice: Math.max(0, Math.round(item.unitPrice * 0.7)),
+        });
+
+        await tx.insert(stockMovements).values({
+          productId: item.productId,
+          orderId: order.id,
+          type: "order_restore",
+          quantityChange: qtyStr,
+          stockBefore: prevActual.toFixed(3),
+          stockAfter: updatedProd.stockActual,
+          reason: `اعتماد فحص المرتجع وإعادته للمخزون القابل للبيع (${order.code || order.id})`,
+          actor: String(actorId || "warehouse"),
+        });
+      }
+      stockDeducted = false;
+    } else {
+      for (const item of items) {
+        const qtyNum = Number(item.quantity);
+        if (!Number.isFinite(qtyNum) || qtyNum <= 0) continue;
+        const [lockedProduct] = await tx
+          .select({ stockActual: products.stockActual })
+          .from(products)
+          .where(eq(products.id, item.productId))
+          .limit(1);
+        const currentStock = Number(lockedProduct?.stockActual ?? 0).toFixed(3);
+
+        await tx.insert(stockMovements).values({
+          productId: item.productId,
+          orderId: order.id,
+          type: "return_damaged",
+          quantityChange: "0.000",
+          stockBefore: currentStock,
+          stockAfter: currentStock,
+          reason: `مرتجع تالف / مستبعد من المخزون القابل للبيع (${order.code || order.id})`,
+          actor: String(actorId || "warehouse"),
+        });
+      }
+    }
+
+    const [updatedOrder] = await tx
+      .update(orders)
+      .set({
+        stockDeducted,
+        returnInspectionStatus: decision,
+        returnInspectedBy: toUuidOrNull(actorId),
+        returnInspectedAt: inspectedAt,
+        returnInspectionNotes: cleanNote,
+        updatedAt: inspectedAt,
+      })
+      .where(eq(orders.id, order.id))
+      .returning();
+
+    await recordAuditLog(tx, {
+      userId: actorId,
+      action:
+        decision === "restock_approved"
+          ? "RETURN_RESTOCK_APPROVED"
+          : "RETURN_DAMAGED_DISCARDED",
+      entity: "orders",
+      entityId: order.id,
+      oldValues: {
+        returnInspectionStatus: order.returnInspectionStatus ?? "inspection_pending",
+        stockDeducted: order.stockDeducted,
+      },
+      newValues: {
+        returnInspectionStatus: decision,
+        stockDeducted,
+        inspectedBy: toUuidOrNull(actorId),
+        inspectedAt: inspectedAt.toISOString(),
+        note: cleanNote || null,
+      },
+    });
+
+    const hist = await tx
+      .select()
+      .from(orderStatusHistory)
+      .where(eq(orderStatusHistory.orderId, order.id))
+      .orderBy(asc(orderStatusHistory.changedAt));
+
+    return mapOrderRow(updatedOrder, items, hist);
+  });
+}
+
+export async function pgAdminRecordCodCollection(
+  id: string,
+  options: { collectedAmountHalalas?: number; note?: string } = {},
+  actorId?: unknown,
+) {
+  if (!UUID_RE.test(id)) throw Object.assign(new Error("معرّف الطلب غير صالح"), { status: 400 });
+  const db = getDb();
+
+  return db.transaction(async (tx) => {
+    const [order] = await tx
+      .select()
+      .from(orders)
+      .where(eq(orders.id, id))
+      .for("update")
+      .limit(1);
+
+    if (!order) throw Object.assign(new Error("الطلب غير موجود"), { status: 404 });
+
+    if (order.paymentMethodId !== "cash") {
+      throw Object.assign(new Error("هذا الطلب لا يستخدم الدفع عند الاستلام"), { status: 400 });
+    }
+    if (order.status === "cancelled" || order.status === "returned") {
+      throw Object.assign(new Error("لا يمكن توثيق تحصيل طلب ملغي أو مرتجع"), { status: 400 });
+    }
+
+    if (
+      options.collectedAmountHalalas !== undefined &&
+      Number(options.collectedAmountHalalas) !== Number(order.totalAmount)
+    ) {
+      throw Object.assign(new Error("المبلغ المحصّل لا يطابق إجمالي الطلب"), { status: 400 });
+    }
+
+    const items = await tx.select().from(orderItems).where(eq(orderItems.orderId, order.id));
+    const hist = await tx
+      .select()
+      .from(orderStatusHistory)
+      .where(eq(orderStatusHistory.orderId, order.id))
+      .orderBy(asc(orderStatusHistory.changedAt));
+
+    if (order.paymentStatus === "paid") {
+      return mapOrderRow(order, items, hist);
+    }
+
+    const collectedAt = new Date();
+    const collectedByUuid = toUuidOrNull(actorId);
+    const paymentRef = `COD-${order.code || order.id.slice(0, 8)}`;
+    const [updatedOrder] = await tx
+      .update(orders)
+      .set({
+        paymentStatus: "paid",
+        paymentProvider: "cod",
+        paymentRef,
+        codCollectedBy: collectedByUuid,
+        codCollectedAt: collectedAt,
+        codCollectedAmount: Number(order.totalAmount),
+        updatedAt: collectedAt,
+      })
+      .where(eq(orders.id, order.id))
+      .returning();
+
+    await recordAuditLog(tx, {
+      userId: actorId,
+      action: "COD_PAYMENT_COLLECTED",
+      entity: "orders",
+      entityId: order.id,
+      oldValues: { paymentStatus: order.paymentStatus, paymentRef: order.paymentRef },
+      newValues: {
+        paymentStatus: "paid",
+        paymentProvider: "cod",
+        paymentRef,
+        collectedAmountHalalas: order.totalAmount,
+        collectedBy: collectedByUuid,
+        collectedAt: collectedAt.toISOString(),
+        note: options.note ? String(options.note).slice(0, 200) : null,
+      },
+    });
 
     return mapOrderRow(updatedOrder, items, hist);
   });
@@ -1816,6 +2141,8 @@ export async function pgApplyPaymentWebhook({
   orderId,
   paymentStatus,
   paymentRef,
+  expectedAmountHalalas = null,
+  currency = null,
   sanitizedPayload,
 }: {
   provider: "moyasar" | "tap";
@@ -1823,8 +2150,10 @@ export async function pgApplyPaymentWebhook({
   orderId?: string | null;
   paymentStatus: string;
   paymentRef: string;
+  expectedAmountHalalas?: number | null;
+  currency?: string | null;
   sanitizedPayload: Record<string, unknown>;
-}): Promise<{ duplicate: boolean; orderUpdated: boolean }> {
+}): Promise<{ duplicate: boolean; orderUpdated: boolean; mismatch?: boolean }> {
   const db = getDb();
 
   return db.transaction(async (tx) => {
@@ -1863,10 +2192,53 @@ export async function pgApplyPaymentWebhook({
     let orderUpdated = false;
     if (targetOrderUuid) {
       const [prevOrder] = await tx
-        .select({ paymentStatus: orders.paymentStatus, paymentRef: orders.paymentRef })
+        .select({
+          paymentStatus: orders.paymentStatus,
+          paymentRef: orders.paymentRef,
+          totalAmount: orders.totalAmount,
+          status: orders.status,
+        })
         .from(orders)
         .where(eq(orders.id, targetOrderUuid))
+        .for("update")
         .limit(1);
+
+      const normalizedCurrency = currency ? String(currency).trim().toUpperCase() : "SAR";
+      const currencyMismatch = normalizedCurrency !== "SAR";
+      const amountMismatch =
+        expectedAmountHalalas !== null &&
+        expectedAmountHalalas !== undefined &&
+        (!Number.isFinite(Number(expectedAmountHalalas)) ||
+          Math.round(Number(expectedAmountHalalas)) !== Number(prevOrder?.totalAmount ?? -1));
+
+      if (currencyMismatch || amountMismatch) {
+        await recordAuditLog(tx, {
+          userId: null,
+          action: "PAYMENT_WEBHOOK_MISMATCH",
+          entity: "orders",
+          entityId: targetOrderUuid,
+          oldValues: prevOrder || null,
+          newValues: {
+            provider,
+            paymentStatus,
+            paymentRef,
+            eventId,
+            expectedAmountHalalas,
+            orderTotalAmount: prevOrder?.totalAmount ?? null,
+            currency: normalizedCurrency,
+          },
+        });
+        return { duplicate: false, orderUpdated: false, mismatch: true };
+      }
+
+      const prevNormalized = String(prevOrder?.paymentStatus || "").toLowerCase();
+      const nextNormalized = String(paymentStatus || "").toLowerCase();
+      const isAlreadySettled = prevNormalized === "paid" || prevNormalized === "captured";
+      const isRefundEvent = nextNormalized === "refunded" || nextNormalized === "void";
+
+      if (isAlreadySettled && !isRefundEvent) {
+        return { duplicate: false, orderUpdated: false };
+      }
 
       await tx
         .update(orders)

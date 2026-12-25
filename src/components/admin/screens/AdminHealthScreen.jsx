@@ -155,6 +155,11 @@ export function AdminHealthScreen() {
           details={[
             ["الوضع", health.database.mode],
             ["DATABASE_URL", health.database.configured ? "مهيأ" : "غير معيّن"],
+            ["Rate Limiter", health.database.rateLimiterMode || "memory_fallback"],
+            [
+              "Migration 0005",
+              health.database.orderLifecycleMigrationReady ? "مطبّق" : "قيد الانتظار",
+            ],
             [
               "زمن الاستجابة",
               typeof health.database.latencyMs === "number"

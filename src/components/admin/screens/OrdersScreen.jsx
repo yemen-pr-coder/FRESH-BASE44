@@ -4,7 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { Search, ClipboardList, Sparkles, Loader2, X } from "lucide-react";
 import { toast } from "sonner";
 import { adminSeedDemoOrders } from "@/lib/server-fns";
-import { AdminPagination, PageHeader, StatusBadge } from "@/components/admin/AdminUi";
+import { AdminPagination, PageHeader, ReturnInspectionBadge, StatusBadge } from "@/components/admin/AdminUi";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -125,10 +125,14 @@ export function OrdersScreen() {
           <SelectContent>
             <SelectItem value="all">كل الحالات</SelectItem>
             <SelectItem value="placed">تم الطلب</SelectItem>
+            <SelectItem value="needs_review">يحتاج مراجعة</SelectItem>
             <SelectItem value="confirmed">مؤكد</SelectItem>
             <SelectItem value="preparing">قيد التجهيز</SelectItem>
+            <SelectItem value="ready_for_delivery">جاهز للتوصيل</SelectItem>
             <SelectItem value="out_for_delivery">خرج للتوصيل</SelectItem>
             <SelectItem value="delivered">تم التوصيل</SelectItem>
+            <SelectItem value="failed_delivery">تعذر التوصيل</SelectItem>
+            <SelectItem value="returned">مرتجع</SelectItem>
             <SelectItem value="cancelled">ملغي</SelectItem>
           </SelectContent>
         </Select>
@@ -158,7 +162,12 @@ export function OrdersScreen() {
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-bold">{o.code || o.id}</span>
-                  <StatusBadge status={o.status} />
+                  <div className="flex flex-wrap items-center gap-1">
+                    <StatusBadge status={o.status} />
+                    {o.status === "returned" && (
+                      <ReturnInspectionBadge inspectionStatus={o.returnInspectionStatus} />
+                    )}
+                  </div>
                 </div>
                 <div className="flex items-center justify-between mt-2 text-sm text-muted-foreground">
                   <span>
@@ -213,7 +222,12 @@ export function OrdersScreen() {
                       {formatSar(o.totalHalalas)}
                     </td>
                     <td className="p-3">
-                      <StatusBadge status={o.status} />
+                      <div className="flex flex-wrap items-center gap-1">
+                        <StatusBadge status={o.status} />
+                        {o.status === "returned" && (
+                          <ReturnInspectionBadge inspectionStatus={o.returnInspectionStatus} />
+                        )}
+                      </div>
                     </td>
                     <td className="p-3 text-xs text-muted-foreground tabular-nums">
                       {o.created_date ? new Date(o.created_date).toLocaleDateString("ar-SA") : "—"}

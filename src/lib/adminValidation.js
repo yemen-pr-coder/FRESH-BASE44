@@ -7,21 +7,30 @@ import { hasPermission, PERMISSIONS } from "@/lib/rbac";
 export const PRODUCT_UNITS = ["kg", "piece", "bundle", "box"];
 export const ORDER_STATUSES = [
   "placed",
+  "needs_review",
   "confirmed",
   "preparing",
+  "ready_for_delivery",
   "out_for_delivery",
   "delivered",
+  "failed_delivery",
+  "returned",
   "cancelled",
 ];
 
-// Allowed forward status transitions. `placed` may also move to `cancelled`,
-// and any non-terminal status may be cancelled. Delivered/cancelled are terminal.
+// Allowed forward/exception status transitions. `placed` moves to `confirmed`,
+// `needs_review`, or `cancelled`. Terminal states (`delivered`, `returned`, `cancelled`)
+// allow no outgoing transitions.
 const TRANSITIONS = {
-  placed: ["confirmed", "cancelled"],
-  confirmed: ["preparing", "cancelled"],
-  preparing: ["out_for_delivery", "cancelled"],
-  out_for_delivery: ["delivered", "cancelled"],
+  placed: ["confirmed", "needs_review", "cancelled"],
+  needs_review: ["confirmed", "preparing", "cancelled"],
+  confirmed: ["preparing", "needs_review", "cancelled"],
+  preparing: ["ready_for_delivery", "out_for_delivery", "needs_review", "cancelled"],
+  ready_for_delivery: ["out_for_delivery", "failed_delivery", "cancelled"],
+  out_for_delivery: ["delivered", "failed_delivery", "returned", "cancelled"],
+  failed_delivery: ["out_for_delivery", "returned", "cancelled"],
   delivered: [],
+  returned: [],
   cancelled: [],
 };
 
@@ -31,7 +40,28 @@ export function isValidStatusTransition(from, to) {
 }
 
 export function isTerminalStatus(status) {
-  return status === "delivered" || status === "cancelled";
+  return status === "delivered" || status === "cancelled" || status === "returned";
+}
+
+export const RETURN_INSPECTION_STATUSES = [
+  "inspection_pending",
+  "restock_approved",
+  "damaged",
+];
+
+export const RETURN_INSPECTION_LABELS = {
+  inspection_pending: "بانتظار فحص الجودة",
+  restock_approved: "تم اعتماد الإرجاع للمخزون",
+  damaged: "تالف / مستبعد",
+};
+
+export function canApproveReturnRestock(order) {
+  return Boolean(
+    order &&
+      order.status === "returned" &&
+      order.returnInspectionStatus === "inspection_pending" &&
+      order.stockDeducted === true,
+  );
 }
 
 // Validate a product payload. Returns { errors, valid }.
@@ -117,7 +147,7 @@ export const DEFAULT_STORE_SETTINGS = {
   storeName: "FRESH",
   logo: "",
   phone: "920000000",
-  email: "support@fresh.demo",
+  email: "care@fresh.sa",
   addressLine: "الرياض، المملكة العربية السعودية",
   openingHours: "٨ص – ١٢م يومياً",
   isOpen: true,

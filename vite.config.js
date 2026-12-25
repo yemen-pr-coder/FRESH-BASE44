@@ -36,6 +36,15 @@ const PREBUNDLE = [
   ...Object.keys(dependencies).filter((name) => !NOT_PREBUNDLED.has(name)),
   ...EXTRA_PREBUNDLED_DEPS,
 ];
+const CLIENT_PREBUNDLE = [
+  ...PREBUNDLE,
+  "react",
+  "react-dom",
+  "react-dom/client",
+  "react/jsx-runtime",
+  "react/jsx-dev-runtime",
+  "@tanstack/react-start > @tanstack/react-router > @tanstack/react-store",
+];
 
 export default defineConfig(({ command }) => ({
   resolve: {
@@ -47,8 +56,25 @@ export default defineConfig(({ command }) => ({
     host: "0.0.0.0",
     port: 3000,
     allowedHosts: true,
+    warmup: {
+      clientFiles: [
+        "./src/client.jsx",
+        "./src/router.jsx",
+        "./src/routes/__root.jsx",
+        "./src/routes/_fresh/index.jsx",
+      ],
+      ssrFiles: [
+        "./src/routes/__root.jsx",
+        "./src/routes/_fresh.jsx",
+        "./src/routes/_fresh/index.jsx",
+      ],
+    },
   },
-  optimizeDeps: { include: PREBUNDLE, exclude: CLIENT_EXCLUDED_DEPS },
+  optimizeDeps: {
+    entries: ["src/client.jsx", "src/router.jsx"],
+    include: CLIENT_PREBUNDLE,
+    exclude: CLIENT_EXCLUDED_DEPS,
+  },
   environments: { ssr: { optimizeDeps: { include: PREBUNDLE } } },
   plugins: [
     // TanStack Start SSR + File-based routing (يجب أن يسبق Nitro و React).

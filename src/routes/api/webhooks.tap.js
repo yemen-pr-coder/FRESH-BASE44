@@ -53,6 +53,12 @@ export const Route = createFileRoute("/api/webhooks/tap")({
 
         const orderId = parsed.data.reference?.order;
         const eventId = parsed.data.id;
+        const rawAmount = parsed.data.amount;
+        const expectedAmountHalalas =
+          rawAmount !== undefined && rawAmount !== null && rawAmount !== ""
+            ? Math.round(Number(rawAmount) * 100)
+            : null;
+        const currency = parsed.data.currency || null;
 
         if (hasPostgresDatabase()) {
           try {
@@ -63,6 +69,8 @@ export const Route = createFileRoute("/api/webhooks/tap")({
               orderId,
               paymentStatus: parsed.data.status,
               paymentRef: parsed.data.id,
+              expectedAmountHalalas,
+              currency,
               sanitizedPayload: {
                 id: parsed.data.id,
                 status: parsed.data.status,
@@ -71,7 +79,9 @@ export const Route = createFileRoute("/api/webhooks/tap")({
               },
             });
             return Response.json(
-              { received: true, duplicate: res.duplicate, orderUpdated: res.orderUpdated },
+              res.mismatch
+                ? { received: true, duplicate: res.duplicate, orderUpdated: res.orderUpdated, mismatch: true }
+                : { received: true, duplicate: res.duplicate, orderUpdated: res.orderUpdated },
               { status: 200 },
             );
           } catch (err) {
@@ -86,6 +96,8 @@ export const Route = createFileRoute("/api/webhooks/tap")({
           orderId,
           paymentStatus: parsed.data.status,
           paymentRef: parsed.data.id,
+          expectedAmountHalalas,
+          currency,
           sanitizedPayload: {
             id: parsed.data.id,
             status: parsed.data.status,
@@ -95,7 +107,9 @@ export const Route = createFileRoute("/api/webhooks/tap")({
         });
 
         return Response.json(
-          { received: true, duplicate: res.duplicate, orderUpdated: res.orderUpdated },
+          res.mismatch
+            ? { received: true, duplicate: res.duplicate, orderUpdated: res.orderUpdated, mismatch: true }
+            : { received: true, duplicate: res.duplicate, orderUpdated: res.orderUpdated },
           { status: 200 },
         );
       },
